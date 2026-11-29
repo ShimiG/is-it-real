@@ -9,6 +9,11 @@ export interface Brand {
   tokens: string[];
   /** Registrable domains the brand really uses. */
   domains: string[];
+  /**
+   * Internet endings the brand owns outright (".microsoft", ".google"): nobody else can have an
+   * address there, so any address under them is the brand's own.
+   */
+  endings?: string[];
 }
 
 export const BRANDS: Brand[] = [
@@ -25,31 +30,35 @@ export const BRANDS: Brand[] = [
       'amzn.to',
       'amazon.in',
     ],
+    endings: ['amazon', 'aws'],
   },
   {
     name: 'Apple',
     tokens: ['apple', 'appleid', 'icloud', 'itunes'],
     domains: ['apple.com', 'icloud.com'],
+    endings: ['apple'],
   },
   {
     name: 'Microsoft',
     tokens: ['microsoft', 'windows', 'office365', 'outlook'],
     domains: ['microsoft.com', 'live.com', 'outlook.com', 'office.com', 'windows.com'],
+    endings: ['microsoft', 'windows', 'office', 'xbox', 'azure', 'bing'],
   },
   {
     name: 'Google',
     tokens: ['google', 'gmail'],
     domains: ['google.com', 'gmail.com', 'youtube.com'],
+    endings: ['google', 'youtube', 'gmail'],
   },
-  { name: 'Netflix', tokens: ['netflix'], domains: ['netflix.com'] },
+  { name: 'Netflix', tokens: ['netflix'], domains: ['netflix.com'], endings: ['netflix'] },
   { name: 'Wells Fargo', tokens: ['wellsfargo'], domains: ['wellsfargo.com'] },
-  { name: 'Chase', tokens: ['chase'], domains: ['chase.com'] },
+  { name: 'Chase', tokens: ['chase'], domains: ['chase.com'], endings: ['chase'] },
   { name: 'Bank of America', tokens: ['bankofamerica', 'bofa'], domains: ['bankofamerica.com'] },
-  { name: 'Citi', tokens: ['citibank'], domains: ['citi.com', 'citibank.com'] },
+  { name: 'Citi', tokens: ['citibank'], domains: ['citi.com', 'citibank.com'], endings: ['citi'] },
   { name: 'USPS', tokens: ['usps'], domains: ['usps.com'] },
-  { name: 'UPS', tokens: ['ups'], domains: ['ups.com'] },
-  { name: 'FedEx', tokens: ['fedex'], domains: ['fedex.com'] },
-  { name: 'DHL', tokens: ['dhl'], domains: ['dhl.com', 'dhl.de'] },
+  { name: 'UPS', tokens: ['ups'], domains: ['ups.com'], endings: ['ups'] },
+  { name: 'FedEx', tokens: ['fedex'], domains: ['fedex.com'], endings: ['fedex'] },
+  { name: 'DHL', tokens: ['dhl'], domains: ['dhl.com', 'dhl.de'], endings: ['dhl'] },
   { name: 'Royal Mail', tokens: ['royalmail'], domains: ['royalmail.com'] },
   {
     name: 'E-ZPass',
@@ -73,6 +82,58 @@ export const BRANDS: Brand[] = [
   { name: 'Instagram', tokens: ['instagram'], domains: ['instagram.com'] },
   { name: 'WhatsApp', tokens: ['whatsapp'], domains: ['whatsapp.com'] },
 ];
+
+/**
+ * Sites whose company uses several addresses, for telling whether a link's written address and
+ * its destination belong to the same owner ("gmail.com" leading to accounts.google.com). The
+ * brands above, plus sites that are not impersonated often enough to be brands.
+ */
+const OTHER_OWNERS: { name: string; domains: string[] }[] = [
+  {
+    name: 'GitHub',
+    domains: [
+      'github.com',
+      'github.blog',
+      'github.io',
+      'githubusercontent.com',
+      'githubassets.com',
+      'githubstatus.com',
+    ],
+  },
+];
+
+/** The company a registrable domain (or a host under a brand's own ending) belongs to. */
+export function siteOwner(host: string): string | null {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  const reg = registrableDomain(h);
+  const ending = h.split('.').pop()!;
+  for (const brand of BRANDS)
+    if (brand.domains.includes(reg) || brand.endings?.includes(ending) === true) return brand.name;
+  for (const owner of OTHER_OWNERS) if (owner.domains.includes(reg)) return owner.name;
+  return null;
+}
+
+/**
+ * Chat pages of AI assistants. What is on them is a conversation the reader is having: their own
+ * words and the assistant's answers, not a message someone sent them. The message rules are not
+ * run there; the address and link checks still are.
+ */
+const AI_ASSISTANT_SITES = [
+  'claude.ai',
+  'chatgpt.com',
+  'chat.openai.com',
+  'gemini.google.com',
+  'copilot.microsoft.com',
+  'chat.deepseek.com',
+  'chat.mistral.ai',
+  'perplexity.ai',
+  'grok.com',
+];
+
+export function isAiAssistantSite(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  return AI_ASSISTANT_SITES.some((site) => h === site || h.endsWith(`.${site}`));
+}
 
 /** Two-level public suffixes we see in practice. A full PSL is overkill for these checks. */
 const TWO_LEVEL_SUFFIXES = new Set([
@@ -200,6 +261,9 @@ export function checkLookalike(host: string): LookalikeHit | null {
   const reg = registrableDomain(h);
   if (h.split('.').some((l) => l.startsWith('xn--')))
     return { host: h, brand: 'unknown', why: 'punycode' };
+  // An address under a brand's own ending (m365.cloud.microsoft) can only be that brand's.
+  const ending = h.split('.').pop()!;
+  if (BRANDS.some((b) => b.endings?.includes(ending) === true)) return null;
   const labels = h.split(/[.-]/).filter(Boolean);
   const regLabel = deHomoglyph(reg.split('.')[0]!.replace(/-/g, ''));
   for (const brand of BRANDS) {
@@ -295,7 +359,11 @@ export function checkLinkMismatch(
   if (page !== null && target === page && !namesBrand) return null;
   if (named !== null) {
     // The written address is where the link ends up (possibly through the site's own redirect).
-    return named === target || named === direct ? null : `${shown} -> ${target}`;
+    if (named === target || named === direct) return null;
+    // Two addresses of one company ("gmail.com" leading to accounts.google.com).
+    const owner = siteOwner(named);
+    if (owner !== null && owner === siteOwner(destination.hostname)) return null;
+    return `${shown} -> ${target}`;
   }
   if (page !== null) return null;
   const text = linkText.toLowerCase();
@@ -303,7 +371,8 @@ export function checkLinkMismatch(
     const named = new RegExp(`\\b${brand.name.toLowerCase().replace(/\s+/g, '\\s*')}\\b`).test(
       text,
     );
-    if (named && !brand.domains.includes(target)) return `${brand.name} -> ${target}`;
+    if (named && siteOwner(destination.hostname) !== brand.name)
+      return `${brand.name} -> ${target}`;
   }
   return null;
 }

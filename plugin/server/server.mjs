@@ -37034,32 +37034,36 @@ var BRANDS = [
       "amazon.com.au",
       "amzn.to",
       "amazon.in"
-    ]
+    ],
+    endings: ["amazon", "aws"]
   },
   {
     name: "Apple",
     tokens: ["apple", "appleid", "icloud", "itunes"],
-    domains: ["apple.com", "icloud.com"]
+    domains: ["apple.com", "icloud.com"],
+    endings: ["apple"]
   },
   {
     name: "Microsoft",
     tokens: ["microsoft", "windows", "office365", "outlook"],
-    domains: ["microsoft.com", "live.com", "outlook.com", "office.com", "windows.com"]
+    domains: ["microsoft.com", "live.com", "outlook.com", "office.com", "windows.com"],
+    endings: ["microsoft", "windows", "office", "xbox", "azure", "bing"]
   },
   {
     name: "Google",
     tokens: ["google", "gmail"],
-    domains: ["google.com", "gmail.com", "youtube.com"]
+    domains: ["google.com", "gmail.com", "youtube.com"],
+    endings: ["google", "youtube", "gmail"]
   },
-  { name: "Netflix", tokens: ["netflix"], domains: ["netflix.com"] },
+  { name: "Netflix", tokens: ["netflix"], domains: ["netflix.com"], endings: ["netflix"] },
   { name: "Wells Fargo", tokens: ["wellsfargo"], domains: ["wellsfargo.com"] },
-  { name: "Chase", tokens: ["chase"], domains: ["chase.com"] },
+  { name: "Chase", tokens: ["chase"], domains: ["chase.com"], endings: ["chase"] },
   { name: "Bank of America", tokens: ["bankofamerica", "bofa"], domains: ["bankofamerica.com"] },
-  { name: "Citi", tokens: ["citibank"], domains: ["citi.com", "citibank.com"] },
+  { name: "Citi", tokens: ["citibank"], domains: ["citi.com", "citibank.com"], endings: ["citi"] },
   { name: "USPS", tokens: ["usps"], domains: ["usps.com"] },
-  { name: "UPS", tokens: ["ups"], domains: ["ups.com"] },
-  { name: "FedEx", tokens: ["fedex"], domains: ["fedex.com"] },
-  { name: "DHL", tokens: ["dhl"], domains: ["dhl.com", "dhl.de"] },
+  { name: "UPS", tokens: ["ups"], domains: ["ups.com"], endings: ["ups"] },
+  { name: "FedEx", tokens: ["fedex"], domains: ["fedex.com"], endings: ["fedex"] },
+  { name: "DHL", tokens: ["dhl"], domains: ["dhl.com", "dhl.de"], endings: ["dhl"] },
   { name: "Royal Mail", tokens: ["royalmail"], domains: ["royalmail.com"] },
   {
     name: "E-ZPass",
@@ -37083,6 +37087,43 @@ var BRANDS = [
   { name: "Instagram", tokens: ["instagram"], domains: ["instagram.com"] },
   { name: "WhatsApp", tokens: ["whatsapp"], domains: ["whatsapp.com"] }
 ];
+var OTHER_OWNERS = [
+  {
+    name: "GitHub",
+    domains: [
+      "github.com",
+      "github.blog",
+      "github.io",
+      "githubusercontent.com",
+      "githubassets.com",
+      "githubstatus.com"
+    ]
+  }
+];
+function siteOwner(host) {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  const reg = registrableDomain(h);
+  const ending = h.split(".").pop();
+  for (const brand of BRANDS)
+    if (brand.domains.includes(reg) || brand.endings?.includes(ending) === true) return brand.name;
+  for (const owner of OTHER_OWNERS) if (owner.domains.includes(reg)) return owner.name;
+  return null;
+}
+var AI_ASSISTANT_SITES = [
+  "claude.ai",
+  "chatgpt.com",
+  "chat.openai.com",
+  "gemini.google.com",
+  "copilot.microsoft.com",
+  "chat.deepseek.com",
+  "chat.mistral.ai",
+  "perplexity.ai",
+  "grok.com"
+];
+function isAiAssistantSite(host) {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return AI_ASSISTANT_SITES.some((site) => h === site || h.endsWith(`.${site}`));
+}
 var TWO_LEVEL_SUFFIXES = /* @__PURE__ */ new Set([
   "co.uk",
   "org.uk",
@@ -37156,6 +37197,8 @@ function checkLookalike(host) {
   const reg = registrableDomain(h);
   if (h.split(".").some((l) => l.startsWith("xn--")))
     return { host: h, brand: "unknown", why: "punycode" };
+  const ending = h.split(".").pop();
+  if (BRANDS.some((b) => b.endings?.includes(ending) === true)) return null;
   const labels2 = h.split(/[.-]/).filter(Boolean);
   const regLabel = deHomoglyph(reg.split(".")[0].replace(/-/g, ""));
   for (const brand of BRANDS) {
@@ -37216,7 +37259,10 @@ function checkLinkMismatch(linkText, href, pageHost) {
   const namesBrand = named !== null && BRANDS.some((b) => b.domains.includes(named));
   if (page !== null && target === page && !namesBrand) return null;
   if (named !== null) {
-    return named === target || named === direct ? null : `${shown} -> ${target}`;
+    if (named === target || named === direct) return null;
+    const owner = siteOwner(named);
+    if (owner !== null && owner === siteOwner(destination.hostname)) return null;
+    return `${shown} -> ${target}`;
   }
   if (page !== null) return null;
   const text = linkText.toLowerCase();
@@ -37224,7 +37270,8 @@ function checkLinkMismatch(linkText, href, pageHost) {
     const named2 = new RegExp(`\\b${brand.name.toLowerCase().replace(/\s+/g, "\\s*")}\\b`).test(
       text
     );
-    if (named2 && !brand.domains.includes(target)) return `${brand.name} -> ${target}`;
+    if (named2 && siteOwner(destination.hostname) !== brand.name)
+      return `${brand.name} -> ${target}`;
   }
   return null;
 }
@@ -37277,8 +37324,9 @@ var SCAM_RULES = [
     reason: "scam_code_request",
     weight: 3,
     negatable: true,
+    // Not names of things that are called "code": Claude Code, VS Code, source code, a zip code.
     patterns: [
-      /\b(?:read|tell|give|share|send|confirm)\b(?: me)?(?: back)?[^.]{0,30}\b(?:\w+[- ]digit |verification |security |one[- ]time |access |pass)?(?:code|passcode|pin)\b(?! on the back)/
+      /\b(?:read|tell|give|share|send|confirm)\b(?: me)?(?: back)?[^.]{0,30}\b(?:\w+[- ]digit |verification |security |one[- ]time |access |pass)?(?<!\b(?:claude|vs|source|zip|postal|area|promo|discount|coupon|qr) )(?:code|passcode|pin)\b(?! on the back)/
     ]
   },
   {
@@ -37322,7 +37370,9 @@ var SCAM_RULES = [
       /\b(?:warrant|arrest\w*|lawsuit|legal action)\b[^.]{0,40}\b(?:you|your)\b/,
       /\b(?:police|officers|deputies|sheriff)\b[^.]{0,30}\b(?:will|are|arrive|come|sent)\b/,
       /\b(?:account|number|benefits|card|access|membership|license|licence)\b[^.]{0,40}\b(?:suspended|suspension|locked|frozen|disabled|closed|closure|terminated|on hold|blocked|stop)\b/,
-      /\b(?:disconnect\w*|shut off|cut off)\b/
+      // A service of the reader's being cut, not any "cut off" ("the reply was cut off").
+      /\b(?:you|your|service|power|electricity|water|gas|heat|internet|phone|line|utilities)\b[^.]{0,40}\b(?:disconnect\w*|shut off|cut off)\b/,
+      /\b(?:disconnect\w*|shut off|cut off)\b[^.]{0,30}\b(?:you|your)\b/
     ]
   },
   {
@@ -37399,11 +37449,12 @@ var REPORTING_SPEECH = /\b(?:scams?|scammers?|fraudsters?|con artists?|beware|re
 var NEGATION = /\b(?:never|no (?:real|legitimate|one|business|agency)|will not|won'?t|does not|doesn'?t|do not|don'?t|no such thing|is not|isn'?t|not (?:a )?(?:real|legitimate))\b/;
 
 // ../core/src/scam/engine.ts
-var SCAM_ENGINE_VERSION = "scam-rules@0.1.3";
+var SCAM_ENGINE_VERSION = "scam-rules@0.1.4";
 var SCAM_THRESHOLDS = { high: 4, medium: 2.5 };
 function analyzeScam(input2) {
   const text = normalizeText(input2.text).replace(/\bu\b/gi, "you").replace(/\bur\b/gi, "your").replace(/\b2day\b/gi, "today");
-  const sentences = splitSentences(text).map((s) => s.toLowerCase());
+  const conversation = input2.pageHost !== void 0 && isAiAssistantSite(input2.pageHost);
+  const sentences = conversation ? [] : splitSentences(text).map((s) => s.toLowerCase());
   const best = /* @__PURE__ */ new Map();
   const add = (hit) => {
     const prev = best.get(hit.rule);
@@ -37461,7 +37512,7 @@ function analyzeScam(input2) {
   if (input2.pageHost !== void 0 && best.has("impersonation")) {
     const page = registrableDomain(input2.pageHost);
     const claimed = BRANDS.find((b) => new RegExp(`\\b${b.name.toLowerCase()}\\b`).test(lower));
-    if (claimed !== void 0 && !claimed.domains.includes(page)) {
+    if (claimed !== void 0 && siteOwner(input2.pageHost) !== claimed.name) {
       add({
         rule: "impersonation",
         reason: "scam_impersonation",
@@ -38856,7 +38907,7 @@ function detectTextStats(text, m = TEXT_STATS_MODEL) {
 }
 
 // ../core/src/version.ts
-var ENGINE_VERSION = "0.8.7-m6";
+var ENGINE_VERSION = "0.8.8-m6";
 
 // ../core/src/image/preprocess.ts
 var PRECISION_BITS = 32 - 8 - 2;
@@ -97122,7 +97173,7 @@ async function checkVideoTool(args, caps) {
 
 // src/server.ts
 var SERVER_NAME = "is-it-real";
-var SERVER_VERSION = "0.5.8";
+var SERVER_VERSION = "0.5.9";
 var link = external_exports.object({ text: external_exports.string().max(500), href: external_exports.string().max(4e3) });
 var labels = external_exports.array(external_exports.string().max(200)).max(50).optional().describe(
   'Short texts shown right next to the item (badges, captions, alt text), e.g. "AI info".'

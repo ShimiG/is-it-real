@@ -4,12 +4,14 @@ import {
   checkLinkMismatch,
   checkLookalike,
   extractHosts,
+  isAiAssistantSite,
   registrableDomain,
+  siteOwner,
   BRANDS,
 } from './domains.js';
 import { FAMILY_EMERGENCY, NEGATION, REPORTING_SPEECH, SCAM_RULES } from './rules.js';
 
-export const SCAM_ENGINE_VERSION = 'scam-rules@0.1.3';
+export const SCAM_ENGINE_VERSION = 'scam-rules@0.1.4';
 
 export interface ScamInput {
   /** Visible text of the message or page. */
@@ -45,7 +47,9 @@ export function analyzeScam(input: ScamInput): ScamResult {
     .replace(/\bu\b/gi, 'you')
     .replace(/\bur\b/gi, 'your')
     .replace(/\b2day\b/gi, 'today');
-  const sentences = splitSentences(text).map((s) => s.toLowerCase());
+  // On an AI assistant's chat page the text is the reader's own conversation (see domains.ts).
+  const conversation = input.pageHost !== undefined && isAiAssistantSite(input.pageHost);
+  const sentences = conversation ? [] : splitSentences(text).map((s) => s.toLowerCase());
   const best = new Map<string, ScamHit>();
   const add = (hit: ScamHit) => {
     const prev = best.get(hit.rule);
@@ -111,7 +115,7 @@ export function analyzeScam(input: ScamInput): ScamResult {
   if (input.pageHost !== undefined && best.has('impersonation')) {
     const page = registrableDomain(input.pageHost);
     const claimed = BRANDS.find((b) => new RegExp(`\\b${b.name.toLowerCase()}\\b`).test(lower));
-    if (claimed !== undefined && !claimed.domains.includes(page)) {
+    if (claimed !== undefined && siteOwner(input.pageHost) !== claimed.name) {
       add({
         rule: 'impersonation',
         reason: 'scam_impersonation',

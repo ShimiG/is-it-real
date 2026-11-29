@@ -4,7 +4,9 @@ import {
   checkLookalike,
   editDistance,
   extractHosts,
+  isAiAssistantSite,
   registrableDomain,
+  siteOwner,
 } from '../src/index.js';
 
 describe('registrableDomain', () => {
@@ -147,5 +149,43 @@ describe('editDistance', () => {
   it('computes Levenshtein distance', () => {
     expect(editDistance('kitten', 'sitting')).toBe(3);
     expect(editDistance('', 'abc')).toBe(3);
+  });
+});
+
+describe('one company, several addresses (reports 2026-11-29)', () => {
+  it('knows which company an address belongs to', () => {
+    expect(siteOwner('accounts.google.com')).toBe('Google');
+    expect(siteOwner('mail.gmail.com')).toBe('Google');
+    expect(siteOwner('m365.cloud.microsoft')).toBe('Microsoft');
+    expect(siteOwner('github.blog')).toBe('GitHub');
+    expect(siteOwner('google.com.evil.top')).toBeNull();
+  });
+
+  it("accepts an address under a brand's own ending", () => {
+    // Was read as "cloud", one letter from Apple's "icloud".
+    expect(checkLookalike('m365.cloud.microsoft')).toBeNull();
+    expect(checkLookalike('cloud.microsoft.evil.top')).not.toBeNull();
+  });
+
+  it('does not call a link to the same company a mismatch', () => {
+    expect(
+      checkLinkMismatch('gmail.com', 'https://accounts.google.com/x', 'www.google.com'),
+    ).toBeNull();
+    expect(checkLinkMismatch('github.com', 'https://github.blog/news', 'github.com')).toBeNull();
+    expect(checkLinkMismatch('Gmail', 'https://accounts.google.com/')).toBeNull();
+    // A different company, or a look-alike, still is one.
+    expect(checkLinkMismatch('gmail.com', 'https://gmail-login.top/x', 'www.google.com')).toBe(
+      'gmail.com -> gmail-login.top',
+    );
+    expect(checkLinkMismatch('github.com', 'https://github.example/x', 'github.com')).toBe(
+      'github.com -> github.example',
+    );
+  });
+
+  it("recognises AI assistants' chat pages", () => {
+    expect(isAiAssistantSite('claude.ai')).toBe(true);
+    expect(isAiAssistantSite('gemini.google.com')).toBe(true);
+    expect(isAiAssistantSite('www.google.com')).toBe(false);
+    expect(isAiAssistantSite('claude.ai.evil.top')).toBe(false);
   });
 });

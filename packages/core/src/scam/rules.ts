@@ -78,8 +78,9 @@ export const SCAM_RULES: ScamRule[] = [
     reason: 'scam_code_request',
     weight: 3,
     negatable: true,
+    // Not names of things that are called "code": Claude Code, VS Code, source code, a zip code.
     patterns: [
-      /\b(?:read|tell|give|share|send|confirm)\b(?: me)?(?: back)?[^.]{0,30}\b(?:\w+[- ]digit |verification |security |one[- ]time |access |pass)?(?:code|passcode|pin)\b(?! on the back)/,
+      /\b(?:read|tell|give|share|send|confirm)\b(?: me)?(?: back)?[^.]{0,30}\b(?:\w+[- ]digit |verification |security |one[- ]time |access |pass)?(?<!\b(?:claude|vs|source|zip|postal|area|promo|discount|coupon|qr) )(?:code|passcode|pin)\b(?! on the back)/,
     ],
   },
   {
@@ -123,7 +124,9 @@ export const SCAM_RULES: ScamRule[] = [
       /\b(?:warrant|arrest\w*|lawsuit|legal action)\b[^.]{0,40}\b(?:you|your)\b/,
       /\b(?:police|officers|deputies|sheriff)\b[^.]{0,30}\b(?:will|are|arrive|come|sent)\b/,
       /\b(?:account|number|benefits|card|access|membership|license|licence)\b[^.]{0,40}\b(?:suspended|suspension|locked|frozen|disabled|closed|closure|terminated|on hold|blocked|stop)\b/,
-      /\b(?:disconnect\w*|shut off|cut off)\b/,
+      // A service of the reader's being cut, not any "cut off" ("the reply was cut off").
+      /\b(?:you|your|service|power|electricity|water|gas|heat|internet|phone|line|utilities)\b[^.]{0,40}\b(?:disconnect\w*|shut off|cut off)\b/,
+      /\b(?:disconnect\w*|shut off|cut off)\b[^.]{0,30}\b(?:you|your)\b/,
     ],
   },
   {

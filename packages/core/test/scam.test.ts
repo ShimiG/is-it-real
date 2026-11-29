@@ -99,6 +99,31 @@ describe('analyzeScam', () => {
     );
   });
 
+  it("does not judge a conversation on an AI assistant's chat page as a message", () => {
+    // Reported from real use (claude.ai): "tell Claude Code", "cut off", "right away".
+    const text =
+      'Tell Claude Code to fix the build right away. The last answer was cut off, please continue.';
+    expect(analyzeScam({ text, pageHost: 'claude.ai' }).risk).toBe('none');
+    // Address checks still run there.
+    expect(
+      analyzeScam({
+        text,
+        pageHost: 'claude.ai',
+        links: [{ text: 'www.paypal.com', href: 'https://paypal.account-check.ru/login' }],
+      }).hits.map((h) => h.rule),
+    ).toContain('link_mismatch');
+  });
+
+  it('does not read product names or a cut-off reply as a scam', () => {
+    expect(
+      rules('Tell Claude Code to run the tests. Send the source code to the reviewer.'),
+    ).toEqual([]);
+    expect(rules('The video was cut off at the end.')).toEqual([]);
+    expect(rules('Read me the code we just texted you.')).toEqual(['code_request']);
+    expect(rules('Your power will be cut off today.')).toContain('threat');
+    expect(rules('We will disconnect your service.')).toContain('threat');
+  });
+
   it('stacks independent too-good-to-be-true claims', () => {
     const one = analyzeScam({ text: 'You have won a prize.' }).score;
     const two = analyzeScam({
