@@ -10,6 +10,11 @@ export interface Brand {
   /** Registrable domains the brand really uses. */
   domains: string[];
   /**
+   * The brand's own name under every country ending (google.co.il, google.de, google.com.au).
+   * Only for brands known to hold their name in nearly every country.
+   */
+  everyCountry?: boolean;
+  /**
    * Internet endings the brand owns outright (".microsoft", ".google"): nobody else can have an
    * address there, so any address under them is the brand's own.
    */
@@ -49,6 +54,7 @@ export const BRANDS: Brand[] = [
     tokens: ['google', 'gmail'],
     domains: ['google.com', 'gmail.com', 'youtube.com'],
     endings: ['google', 'youtube', 'gmail'],
+    everyCountry: true,
   },
   { name: 'Netflix', tokens: ['netflix'], domains: ['netflix.com'], endings: ['netflix'] },
   { name: 'Wells Fargo', tokens: ['wellsfargo'], domains: ['wellsfargo.com'] },
@@ -102,13 +108,22 @@ const OTHER_OWNERS: { name: string; domains: string[] }[] = [
   },
 ];
 
+/** Is the host one of these names under a country ending ("google.co.il" for google.com)? */
+function underCountryEnding(host: string, domains: string[]): boolean {
+  const m = /(?:^|\.)([a-z0-9-]+)\.(?:(?:co|com)\.)?([a-z]{2})$/.exec(host);
+  if (m === null || !COUNTRY_TLDS.has(m[2]!)) return false;
+  return domains.some((d) => d.endsWith('.com') && d.slice(0, -4) === m[1]);
+}
+
 /** The company a registrable domain (or a host under a brand's own ending) belongs to. */
 export function siteOwner(host: string): string | null {
   const h = host.toLowerCase().replace(/\.$/, '');
   const reg = registrableDomain(h);
   const ending = h.split('.').pop()!;
-  for (const brand of BRANDS)
+  for (const brand of BRANDS) {
     if (brand.domains.includes(reg) || brand.endings?.includes(ending) === true) return brand.name;
+    if (brand.everyCountry === true && underCountryEnding(h, brand.domains)) return brand.name;
+  }
   for (const owner of OTHER_OWNERS) if (owner.domains.includes(reg)) return owner.name;
   return null;
 }
@@ -133,6 +148,23 @@ const AI_ASSISTANT_SITES = [
 export function isAiAssistantSite(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, '');
   return AI_ASSISTANT_SITES.some((site) => h === site || h.endsWith(`.${site}`));
+}
+
+/**
+ * A search engine's results page. Its text is excerpts from other sites, picked by what the reader
+ * searched for: search for "scam" and every excerpt describes scams. It is not a message to the
+ * reader, so the message rules are not run there; the address and link checks still are.
+ */
+export function isSearchResultsPage(host: string, path: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  const p = path.toLowerCase();
+  if (/^(?:www\.)?google\./.test(h) && siteOwner(h) === 'Google') return p.startsWith('/search');
+  if (h === 'www.bing.com' || h === 'bing.com') return p.startsWith('/search');
+  if (h === 'duckduckgo.com' || h === 'html.duckduckgo.com')
+    return p === '/' || p.startsWith('/html');
+  if (h === 'search.yahoo.com' || h === 'search.brave.com' || h === 'www.ecosia.org')
+    return p.startsWith('/search');
+  return false;
 }
 
 /** Two-level public suffixes we see in practice. A full PSL is overkill for these checks. */
@@ -266,8 +298,9 @@ export function checkLookalike(host: string): LookalikeHit | null {
   if (BRANDS.some((b) => b.endings?.includes(ending) === true)) return null;
   const labels = h.split(/[.-]/).filter(Boolean);
   const regLabel = deHomoglyph(reg.split('.')[0]!.replace(/-/g, ''));
+  const owner = siteOwner(h);
   for (const brand of BRANDS) {
-    if (brand.domains.includes(reg)) continue;
+    if (brand.domains.includes(reg) || owner === brand.name) continue;
     const claims = brand.tokens.some((t) => {
       const tok = t.replace(/-/g, '');
       return labels.some((l) => (tok.length >= 5 ? l.includes(tok) : l === tok));

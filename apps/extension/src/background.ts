@@ -1,4 +1,4 @@
-import { analyzeScam, matchPlatformLabels } from '@isitreal/core';
+import { analyzeScam, scamPageOf, matchPlatformLabels } from '@isitreal/core';
 import {
   PENDING_PICTURE,
   SETTING_BACKGROUND,
@@ -81,11 +81,7 @@ export function quickBadge(page: QuickPage): Badge | null {
   } catch {
     hostname = undefined;
   }
-  const scam = analyzeScam({
-    text: page.text,
-    links: page.links,
-    ...(hostname === undefined ? {} : { pageHost: hostname }),
-  });
+  const scam = analyzeScam({ text: page.text, links: page.links, ...scamPageOf(page.url) });
   if (scam.risk === 'high') return { text: '!', color: '#a30000', title: STRINGS.badgeScamHigh };
   if (scam.risk === 'medium')
     return { text: '!', color: '#7a4100', title: STRINGS.badgeScamMedium };

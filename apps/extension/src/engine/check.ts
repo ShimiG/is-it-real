@@ -2,6 +2,7 @@ import {
   ENGINE_VERSION,
   VIDEO_FRAMES_MODEL,
   analyzeScam,
+  scamPageOf,
   checkImage,
   checkVideo,
   detectTextStats,
@@ -261,11 +262,7 @@ export async function checkPageData(
   caps: EngineCapabilities,
 ): Promise<PanelResult> {
   const hostname = hostOf(page.url);
-  const scamReport = analyzeScam({
-    text: page.text,
-    ...(hostname === undefined ? {} : { pageHost: hostname }),
-    links: page.links,
-  });
+  const scamReport = analyzeScam({ text: page.text, ...scamPageOf(page.url), links: page.links });
   const report: PageReport = {
     scamRisk: scamReport.risk,
     scamReasons: scamReport.reasons,

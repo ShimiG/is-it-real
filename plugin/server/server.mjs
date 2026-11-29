@@ -37053,7 +37053,8 @@ var BRANDS = [
     name: "Google",
     tokens: ["google", "gmail"],
     domains: ["google.com", "gmail.com", "youtube.com"],
-    endings: ["google", "youtube", "gmail"]
+    endings: ["google", "youtube", "gmail"],
+    everyCountry: true
   },
   { name: "Netflix", tokens: ["netflix"], domains: ["netflix.com"], endings: ["netflix"] },
   { name: "Wells Fargo", tokens: ["wellsfargo"], domains: ["wellsfargo.com"] },
@@ -37100,12 +37101,19 @@ var OTHER_OWNERS = [
     ]
   }
 ];
+function underCountryEnding(host, domains) {
+  const m = /(?:^|\.)([a-z0-9-]+)\.(?:(?:co|com)\.)?([a-z]{2})$/.exec(host);
+  if (m === null || !COUNTRY_TLDS.has(m[2])) return false;
+  return domains.some((d) => d.endsWith(".com") && d.slice(0, -4) === m[1]);
+}
 function siteOwner(host) {
   const h = host.toLowerCase().replace(/\.$/, "");
   const reg = registrableDomain(h);
   const ending = h.split(".").pop();
-  for (const brand of BRANDS)
+  for (const brand of BRANDS) {
     if (brand.domains.includes(reg) || brand.endings?.includes(ending) === true) return brand.name;
+    if (brand.everyCountry === true && underCountryEnding(h, brand.domains)) return brand.name;
+  }
   for (const owner of OTHER_OWNERS) if (owner.domains.includes(reg)) return owner.name;
   return null;
 }
@@ -37123,6 +37131,17 @@ var AI_ASSISTANT_SITES = [
 function isAiAssistantSite(host) {
   const h = host.toLowerCase().replace(/\.$/, "");
   return AI_ASSISTANT_SITES.some((site) => h === site || h.endsWith(`.${site}`));
+}
+function isSearchResultsPage(host, path) {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  const p = path.toLowerCase();
+  if (/^(?:www\.)?google\./.test(h) && siteOwner(h) === "Google") return p.startsWith("/search");
+  if (h === "www.bing.com" || h === "bing.com") return p.startsWith("/search");
+  if (h === "duckduckgo.com" || h === "html.duckduckgo.com")
+    return p === "/" || p.startsWith("/html");
+  if (h === "search.yahoo.com" || h === "search.brave.com" || h === "www.ecosia.org")
+    return p.startsWith("/search");
+  return false;
 }
 var TWO_LEVEL_SUFFIXES = /* @__PURE__ */ new Set([
   "co.uk",
@@ -37201,8 +37220,9 @@ function checkLookalike(host) {
   if (BRANDS.some((b) => b.endings?.includes(ending) === true)) return null;
   const labels2 = h.split(/[.-]/).filter(Boolean);
   const regLabel = deHomoglyph(reg.split(".")[0].replace(/-/g, ""));
+  const owner = siteOwner(h);
   for (const brand of BRANDS) {
-    if (brand.domains.includes(reg)) continue;
+    if (brand.domains.includes(reg) || owner === brand.name) continue;
     const claims = brand.tokens.some((t) => {
       const tok = t.replace(/-/g, "");
       return labels2.some((l) => tok.length >= 5 ? l.includes(tok) : l === tok);
@@ -37449,12 +37469,22 @@ var REPORTING_SPEECH = /\b(?:scams?|scammers?|fraudsters?|con artists?|beware|re
 var NEGATION = /\b(?:never|no (?:real|legitimate|one|business|agency)|will not|won'?t|does not|doesn'?t|do not|don'?t|no such thing|is not|isn'?t|not (?:a )?(?:real|legitimate))\b/;
 
 // ../core/src/scam/engine.ts
-var SCAM_ENGINE_VERSION = "scam-rules@0.1.4";
+var SCAM_ENGINE_VERSION = "scam-rules@0.1.5";
+function scamPageOf(url2) {
+  if (url2 === void 0) return {};
+  try {
+    const u = new URL(url2);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return {};
+    return { pageHost: u.hostname, pagePath: u.pathname };
+  } catch {
+    return {};
+  }
+}
 var SCAM_THRESHOLDS = { high: 4, medium: 2.5 };
 function analyzeScam(input2) {
   const text = normalizeText(input2.text).replace(/\bu\b/gi, "you").replace(/\bur\b/gi, "your").replace(/\b2day\b/gi, "today");
-  const conversation = input2.pageHost !== void 0 && isAiAssistantSite(input2.pageHost);
-  const sentences = conversation ? [] : splitSentences(text).map((s) => s.toLowerCase());
+  const notAMessage = input2.pageHost !== void 0 && (isAiAssistantSite(input2.pageHost) || input2.pagePath !== void 0 && isSearchResultsPage(input2.pageHost, input2.pagePath));
+  const sentences = notAMessage ? [] : splitSentences(text).map((s) => s.toLowerCase());
   const best = /* @__PURE__ */ new Map();
   const add = (hit) => {
     const prev = best.get(hit.rule);
@@ -38907,7 +38937,7 @@ function detectTextStats(text, m = TEXT_STATS_MODEL) {
 }
 
 // ../core/src/version.ts
-var ENGINE_VERSION = "0.8.8-m6";
+var ENGINE_VERSION = "0.8.9-m6";
 
 // ../core/src/image/preprocess.ts
 var PRECISION_BITS = 32 - 8 - 2;
@@ -97086,7 +97116,7 @@ async function checkPageTool(args, caps) {
   const text = args.text ?? "";
   const scamReport = analyzeScam({
     text,
-    ...hostname3 === void 0 ? {} : { pageHost: hostname3 },
+    ...scamPageOf(args.page_url),
     ...args.links === void 0 ? {} : { links: args.links }
   });
   const report = {
@@ -97173,7 +97203,7 @@ async function checkVideoTool(args, caps) {
 
 // src/server.ts
 var SERVER_NAME = "is-it-real";
-var SERVER_VERSION = "0.5.9";
+var SERVER_VERSION = "0.5.10";
 var link = external_exports.object({ text: external_exports.string().max(500), href: external_exports.string().max(4e3) });
 var labels = external_exports.array(external_exports.string().max(200)).max(50).optional().describe(
   'Short texts shown right next to the item (badges, captions, alt text), e.g. "AI info".'

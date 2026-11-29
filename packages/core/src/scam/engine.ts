@@ -5,21 +5,36 @@ import {
   checkLookalike,
   extractHosts,
   isAiAssistantSite,
+  isSearchResultsPage,
   registrableDomain,
   siteOwner,
   BRANDS,
 } from './domains.js';
 import { FAMILY_EMERGENCY, NEGATION, REPORTING_SPEECH, SCAM_RULES } from './rules.js';
 
-export const SCAM_ENGINE_VERSION = 'scam-rules@0.1.4';
+export const SCAM_ENGINE_VERSION = 'scam-rules@0.1.5';
 
 export interface ScamInput {
   /** Visible text of the message or page. */
   text: string;
   /** Hostname of the page being viewed, if any (enables impersonation-vs-domain checks). */
   pageHost?: string;
+  /** Path of the page being viewed ("/search"), if any: tells a search results page apart. */
+  pagePath?: string;
   /** Links on the page: visible text and real destination. */
   links?: { text: string; href: string }[];
+}
+
+/** The page fields of a ScamInput, from the page's address (nothing for a message). */
+export function scamPageOf(url: string | undefined): Pick<ScamInput, 'pageHost' | 'pagePath'> {
+  if (url === undefined) return {};
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return {};
+    return { pageHost: u.hostname, pagePath: u.pathname };
+  } catch {
+    return {};
+  }
 }
 
 export interface ScamHit {
@@ -48,8 +63,12 @@ export function analyzeScam(input: ScamInput): ScamResult {
     .replace(/\bur\b/gi, 'your')
     .replace(/\b2day\b/gi, 'today');
   // On an AI assistant's chat page the text is the reader's own conversation (see domains.ts).
-  const conversation = input.pageHost !== undefined && isAiAssistantSite(input.pageHost);
-  const sentences = conversation ? [] : splitSentences(text).map((s) => s.toLowerCase());
+  // On a search results page it is excerpts of other sites, chosen by the search words.
+  const notAMessage =
+    input.pageHost !== undefined &&
+    (isAiAssistantSite(input.pageHost) ||
+      (input.pagePath !== undefined && isSearchResultsPage(input.pageHost, input.pagePath)));
+  const sentences = notAMessage ? [] : splitSentences(text).map((s) => s.toLowerCase());
   const best = new Map<string, ScamHit>();
   const add = (hit: ScamHit) => {
     const prev = best.get(hit.rule);

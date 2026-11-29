@@ -1,1 +1,1 @@
-export const ENGINE_VERSION = '0.8.8-m6';
+export const ENGINE_VERSION = '0.8.9-m6';

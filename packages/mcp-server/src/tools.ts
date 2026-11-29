@@ -1,6 +1,7 @@
 import {
   ENGINE_VERSION,
   analyzeScam,
+  scamPageOf,
   checkImage,
   checkVideo,
   detectTextDeep,
@@ -215,7 +216,7 @@ export async function checkPageTool(args: PageArgs, caps: Capabilities): Promise
   const text = args.text ?? '';
   const scamReport = analyzeScam({
     text,
-    ...(hostname === undefined ? {} : { pageHost: hostname }),
+    ...scamPageOf(args.page_url),
     ...(args.links === undefined ? {} : { links: args.links }),
   });
   const report: PageReport = {

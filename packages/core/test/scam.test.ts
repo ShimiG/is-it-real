@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeScam } from '../src/index.js';
+import { analyzeScam, scamPageOf } from '../src/index.js';
 
 const rules = (text: string) =>
   analyzeScam({ text })
@@ -109,6 +109,36 @@ describe('analyzeScam', () => {
       analyzeScam({
         text,
         pageHost: 'claude.ai',
+        links: [{ text: 'www.paypal.com', href: 'https://paypal.account-check.ru/login' }],
+      }).hits.map((h) => h.rule),
+    ).toContain('link_mismatch');
+  });
+
+  it('does not judge a search results page as a message (report 2026-11-29)', () => {
+    // Searching "scam": the excerpts describe scams.
+    const text =
+      'Investment fraud. Guaranteed high returns with little or no risk. Pay a fee to release your winnings.';
+    const results = analyzeScam({
+      text,
+      ...scamPageOf('https://www.google.com/search?q=scam'),
+      links: [{ text: 'www.google.co.il', href: 'https://www.google.co.il/' }],
+    });
+    expect(results.risk).toBe('none');
+    expect(analyzeScam({ text, ...scamPageOf('https://www.bing.com/search?q=scam') }).risk).toBe(
+      'none',
+    );
+    // The same words on another Google page, or on an ordinary site, still count.
+    expect(analyzeScam({ text, ...scamPageOf('https://www.google.com/maps') }).risk).not.toBe(
+      'none',
+    );
+    expect(analyzeScam({ text, ...scamPageOf('https://example.com/search') }).risk).not.toBe(
+      'none',
+    );
+    // Links on a results page are still checked.
+    expect(
+      analyzeScam({
+        text,
+        ...scamPageOf('https://www.google.com/search?q=scam'),
         links: [{ text: 'www.paypal.com', href: 'https://paypal.account-check.ru/login' }],
       }).hits.map((h) => h.rule),
     ).toContain('link_mismatch');

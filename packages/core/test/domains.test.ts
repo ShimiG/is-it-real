@@ -5,6 +5,7 @@ import {
   editDistance,
   extractHosts,
   isAiAssistantSite,
+  isSearchResultsPage,
   registrableDomain,
   siteOwner,
 } from '../src/index.js';
@@ -159,6 +160,14 @@ describe('one company, several addresses (reports 2026-11-29)', () => {
     expect(siteOwner('m365.cloud.microsoft')).toBe('Microsoft');
     expect(siteOwner('github.blog')).toBe('GitHub');
     expect(siteOwner('google.com.evil.top')).toBeNull();
+    // Google's own country sites; not other names, and not unknown endings.
+    expect(siteOwner('www.google.co.il')).toBe('Google');
+    expect(siteOwner('www.google.de')).toBe('Google');
+    expect(siteOwner('www.google.com.au')).toBe('Google');
+    expect(siteOwner('google.co.evil')).toBeNull();
+    expect(siteOwner('google-login.co.il')).toBeNull();
+    expect(checkLookalike('www.google.co.il')).toBeNull();
+    expect(checkLookalike('google-login.co.il')).toMatchObject({ brand: 'Google' });
   });
 
   it("accepts an address under a brand's own ending", () => {
@@ -180,6 +189,15 @@ describe('one company, several addresses (reports 2026-11-29)', () => {
     expect(checkLinkMismatch('github.com', 'https://github.example/x', 'github.com')).toBe(
       'github.com -> github.example',
     );
+  });
+
+  it('recognises search results pages', () => {
+    expect(isSearchResultsPage('www.google.com', '/search')).toBe(true);
+    expect(isSearchResultsPage('www.google.co.il', '/search')).toBe(true);
+    expect(isSearchResultsPage('www.google.com', '/maps')).toBe(false);
+    expect(isSearchResultsPage('www.google.evil.top', '/search')).toBe(false);
+    expect(isSearchResultsPage('example.com', '/search')).toBe(false);
+    expect(isSearchResultsPage('www.google.xyz', '/search')).toBe(false);
   });
 
   it("recognises AI assistants' chat pages", () => {
