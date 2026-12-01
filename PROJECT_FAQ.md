@@ -34,7 +34,11 @@ Is It Real? does not connect to any external MCP servers, uses no cloud detectio
 
 ## How AI was used
 
-Is It Real? AI-usage statement: not documented. The owner's statement on how AI was used in building this project has not been provided yet, and this section must not be filled from the code or the commit history. It will be replaced with the owner's own text before publication. Until then, the answer to any question about how AI was used to build Is It Real? is: not documented.
+Is It Real? was built with AI assistance at every stage, under the developer's direction. The work started with research, in which AI was used to explore possible approaches and tools. Based on that research, the developer chose the build path and designed a roadmap and a phased build plan together with AI. Development started only after the developer approved the plan.
+
+Claude Code then generated the code phase by phase. Each phase was broken into many small parts, so that every change stayed small and reviewable. Throughout development, the developer directed the work and tested each change manually.
+
+The developer configured Claude Code to always explain the reasoning behind every change, and read its full explanation for each one. The developer never shares API keys, tokens or other secrets with any AI tool, and the code worked on with AI contains no credentials.
 
 ## Known limitations
 
