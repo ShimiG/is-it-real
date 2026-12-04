@@ -34,7 +34,7 @@ Is It Real? does not connect to any external MCP servers, uses no cloud detectio
 
 ## How AI was used
 
-Is It Real? was built with AI assistance at every stage, under my direction. I started with research, using AI to explore possible approaches and tools; the main research report was produced with Gemini Deep Research. Based on that research, I chose the build path and designed a roadmap and a phased build plan together with AI. Development started only after I approved the plan.
+Is It Real? was built by Shimi with AI assistance at every stage, under my direction. I started with research, using AI to explore possible approaches and tools; the main research report was produced with Gemini Deep Research. Based on that research, I chose the build path and designed a roadmap and a phased build plan together with AI. Development started only after I approved the plan.
 
 Claude Code then generated the code phase by phase. Each phase was broken into many small parts, so that every change stayed small and reviewable. Throughout development, I directed the work and tested each change manually.
 
