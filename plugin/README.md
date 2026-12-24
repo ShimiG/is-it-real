@@ -20,8 +20,6 @@ In Claude Code:
 /plugin install is-it-real@is-it-real
 ```
 
-The repository is private for now, so this works for accounts that can read it.
-
 Requirements: Node.js 22 or newer and npm.
 
 ## Use

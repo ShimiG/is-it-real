@@ -18,7 +18,7 @@ A free, open-source (Apache-2.0), on-device tool that checks the page in front o
 - **Four outcomes, never "human", "real" or "safe"** (ADR-0002). At most ~1% false positives (conformal, ADR-0006).
 - **Accessible for older people**: plain words, large text, scam risk first.
 - A **disclaimer** is shown everywhere: algorithm-based, not 100% accurate.
-- English only for now (plus Meta's labels in Hebrew). Repo private for now.
+- English only for now (plus Meta's labels in Hebrew). The repo is public, so it can be viewed as a portfolio project (decided 2026-12-24).
 - Delivery: Claude plugin first (`plugin/`), then the Chrome extension (`apps/extension`), maybe mobile later.
 - Milestones start only on the owner's go-ahead. Next: finish M6 (try-out with 3–5 older users, owner) and M7 launch (not started).
 
