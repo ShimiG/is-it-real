@@ -35,13 +35,13 @@ import {
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const checkButton = byId<HTMLButtonElement>('check');
 const status = byId<HTMLParagraphElement>('status');
-const progress = byId<HTMLProgressElement>('progress');
+const scene = document.getElementById('scene') as unknown as SVGSVGElement;
 const results = byId<HTMLDivElement>('results');
 const readAloud = byId<HTMLButtonElement>('read-aloud');
 const largeText = byId<HTMLButtonElement>('large-text');
 const quietChecks = byId<HTMLButtonElement>('quiet-checks');
 const reportButton = byId<HTMLButtonElement>('report');
-const reportAbout = byId<HTMLParagraphElement>('report-about');
+const reportBox = byId<HTMLDetailsElement>('report-box');
 const setupText = byId<HTMLParagraphElement>('setup-text');
 const setupProgress = byId<HTMLProgressElement>('setup-progress');
 const setupButton = byId<HTMLButtonElement>('setup-button');
@@ -51,6 +51,77 @@ let lastTabId: number | null = null;
 let lastModels: ModelsState | null = null;
 
 class UserMessage extends Error {}
+
+type PanelState = 'idle' | 'checking' | 'done';
+const stillPlease = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Moves the panel to another state, as one movement when the person's settings allow motion. */
+async function show(state: PanelState, update: () => void): Promise<void> {
+  const change = () => {
+    document.body.dataset['state'] = state;
+    update();
+  };
+  // Only the step to or from a result rearranges the panel; the lens and the button do the rest.
+  const rearranges = state === 'done' || document.body.dataset['state'] === 'done';
+  if (!rearranges || stillPlease.matches || document.visibilityState !== 'visible') return change();
+  const transition = document.startViewTransition(change);
+  // A movement cut short (a newer one started, the panel was hidden) is not a problem.
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
+  await transition.updateCallbackDone;
+}
+
+/** How far down the page the lens is: the share of items already checked. */
+const showRead = (share: number) => scene.style.setProperty('--read', String(share));
+
+/**
+ * A small page is checked in a blink. The lens still gets one look across it, so the panel does
+ * not flash; a check that takes longer than this waits for nothing.
+ */
+const ONE_LOOK_MS = 900;
+let startedAt = 0;
+const oneLook = (): Promise<void> => {
+  const left = stillPlease.matches ? 0 : ONE_LOOK_MS - (performance.now() - startedAt);
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, left)));
+};
+
+/** Clears the last answer and starts the lens. */
+function startChecking(message: string): Promise<void> {
+  checkButton.disabled = true;
+  speechSynthesis.cancel();
+  showRead(0);
+  startedAt = performance.now();
+  return show('checking', () => {
+    readAloud.hidden = true;
+    reportBox.hidden = true;
+    reportBox.open = false;
+    results.replaceChildren();
+    checkButton.textContent = message;
+    status.textContent = message;
+  });
+}
+
+/** Puts an answer on screen and moves the reading position to it (keyboard, screen reader). */
+function showAnswer(answer: HTMLElement, buttonText: string, wholePage: boolean): Promise<void> {
+  return show('done', () => {
+    results.replaceChildren(answer);
+    status.textContent = '';
+    checkButton.disabled = false;
+    checkButton.textContent = buttonText;
+    readAloud.hidden = !wholePage;
+    reportBox.hidden = !wholePage;
+    window.scrollTo(0, 0);
+    results.focus({ preventScroll: true });
+  });
+}
+
+function showProblem(message: string): Promise<void> {
+  return show('idle', () => {
+    status.textContent = message;
+    checkButton.disabled = false;
+    checkButton.textContent = STRINGS.checkButton;
+  });
+}
 
 /** The tab to check: the one in front, or (for tests and "open in a tab") the one named in the address. */
 async function targetTab(): Promise<chrome.tabs.Tab> {
@@ -155,10 +226,9 @@ async function runEngine(page: PageData): Promise<PanelResult> {
   let failure: string | null = null;
   const engine = await connectEngine((event, close) => {
     if (event.type === 'progress') {
-      progress.max = event.total;
-      progress.value = event.done;
-      progress.hidden = false;
+      showRead(event.total === 0 ? 0 : event.done / event.total);
       status.textContent = STRINGS.progress(event.done, event.total);
+      checkButton.textContent = status.textContent;
     } else if (event.type === 'result') {
       result = event.result;
       close();
@@ -225,6 +295,9 @@ async function saveDebugReport(): Promise<void> {
     });
     saveReport(report);
     status.textContent = STRINGS.reportSaved;
+    // The button is far from the status line: answer where the person is looking, too.
+    reportButton.textContent = STRINGS.reportSavedShort;
+    setTimeout(() => (reportButton.textContent = STRINGS.reportButton), 3000);
   } catch (err) {
     console.error(err);
     status.textContent = STRINGS.failed;
@@ -235,14 +308,8 @@ async function saveDebugReport(): Promise<void> {
 
 /** Checks one picture the person chose with a right-click, and shows only that. */
 async function checkChosenPicture(picture: PendingPicture): Promise<void> {
-  checkButton.disabled = true;
-  speechSynthesis.cancel();
-  readAloud.hidden = true;
-  reportButton.hidden = true;
-  reportAbout.hidden = true;
   lastResult = null;
-  results.replaceChildren();
-  status.textContent = STRINGS.checkingPicture;
+  await startChecking(STRINGS.checkingPicture);
   try {
     let answer: Extract<EngineEvent, { type: 'picture-result' }> | null = null;
     const engine = await connectEngine((event, close) => {
@@ -255,15 +322,11 @@ async function checkChosenPicture(picture: PendingPicture): Promise<void> {
     await engine.closed;
     if (answer === null) throw new Error('no answer for the picture');
     const { item, checks } = answer as Extract<EngineEvent, { type: 'picture-result' }>;
-    results.replaceChildren(renderPicture(item, checks));
-    status.textContent = '';
-    results.focus();
+    await oneLook();
+    await showAnswer(renderPicture(item, checks), STRINGS.checkButton, false);
   } catch (err) {
     console.error(err);
-    status.textContent = STRINGS.failed;
-  } finally {
-    checkButton.disabled = false;
-    checkButton.textContent = STRINGS.checkButton;
+    await showProblem(STRINGS.failed);
   }
 }
 
@@ -349,12 +412,13 @@ function forgetResult(): void {
   speechSynthesis.cancel();
   lastResult = null;
   lastTabId = null;
-  results.replaceChildren();
-  readAloud.hidden = true;
-  reportButton.hidden = true;
-  reportAbout.hidden = true;
-  checkButton.textContent = STRINGS.checkButton;
-  status.textContent = STRINGS.movedOn;
+  void show('idle', () => {
+    results.replaceChildren();
+    readAloud.hidden = true;
+    reportBox.hidden = true;
+    checkButton.textContent = STRINGS.checkButton;
+    status.textContent = STRINGS.movedOn;
+  });
 }
 
 chrome.tabs.onUpdated.addListener((tabId, change) => {
@@ -394,33 +458,23 @@ async function models(install: boolean): Promise<void> {
 }
 
 async function check(): Promise<void> {
-  checkButton.disabled = true;
-  speechSynthesis.cancel();
-  readAloud.hidden = true;
-  reportButton.hidden = true;
-  reportAbout.hidden = true;
-  results.replaceChildren();
-  status.textContent = STRINGS.checking;
+  await startChecking(STRINGS.checking);
   try {
     const tab = await targetTab();
     lastTabId = tab.id!;
     const page = await extract(lastTabId);
-    lastResult = await runEngine(page);
-    results.replaceChildren(renderResult(lastResult, { onWatch: (t) => void watch(t) }));
-    status.textContent = '';
-    readAloud.hidden = false;
-    reportButton.hidden = false;
-    reportAbout.hidden = false;
-    // Move reading position to the result for keyboard and screen-reader users.
-    results.focus();
+    const result = await runEngine(page);
+    await oneLook();
+    lastResult = result;
+    await showAnswer(
+      renderResult(lastResult, { onWatch: (t) => void watch(t) }),
+      STRINGS.checkAgain,
+      true,
+    );
   } catch (err) {
     lastResult = null;
-    status.textContent = err instanceof UserMessage ? err.message : STRINGS.failed;
     if (!(err instanceof UserMessage)) console.error(err);
-  } finally {
-    progress.hidden = true;
-    checkButton.disabled = false;
-    checkButton.textContent = lastResult === null ? STRINGS.checkButton : STRINGS.checkAgain;
+    await showProblem(err instanceof UserMessage ? err.message : STRINGS.failed);
   }
 }
 
@@ -449,7 +503,10 @@ async function setLargeText(on: boolean, save: boolean): Promise<void> {
 
 byId('app-name').textContent = STRINGS.appName;
 byId('tagline').textContent = STRINGS.tagline;
-byId('disclaimer').textContent = STRINGS.disclaimer;
+byId('disclaimer').textContent = STRINGS.disclaimerShort;
+byId('about-title').textContent = STRINGS.aboutHeading;
+byId('about-how').textContent = STRINGS.disclaimer;
+byId('about-quiet').textContent = STRINGS.quietChecksMore;
 byId('version').textContent = STRINGS.version(chrome.runtime.getManifest().version, ENGINE_VERSION);
 checkButton.textContent = STRINGS.checkButton;
 readAloud.textContent = STRINGS.readAloud;
@@ -468,7 +525,8 @@ largeText.addEventListener(
   () => void setLargeText(largeText.getAttribute('aria-pressed') !== 'true', true),
 );
 reportButton.textContent = STRINGS.reportButton;
-reportAbout.textContent = STRINGS.reportAbout;
+byId('report-title').textContent = STRINGS.reportHeading;
+byId('report-about').textContent = STRINGS.reportAbout;
 reportButton.addEventListener('click', () => void saveDebugReport());
 quietChecks.textContent = STRINGS.quietChecks;
 byId('quiet-about').textContent = STRINGS.quietChecksAbout;

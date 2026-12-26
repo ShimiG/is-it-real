@@ -1,6 +1,6 @@
 {
   "name": "@isitreal/extension",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "private": true,
   "description": "Is It Real? browser extension: checks the page you are looking at for scam warning signs and AI-made content, on your computer.",
   "license": "Apache-2.0",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@contentauth/c2pa-utilities": "0.5.0",
     "@contentauth/c2pa-wasm": "0.14.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
     "@isitreal/core": "workspace:*",
     "onnxruntime-web": "1.31.1"
   },

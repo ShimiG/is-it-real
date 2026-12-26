@@ -51,6 +51,14 @@ manifest.version = pkg.version;
 await writeFile(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 await cp(join(here, 'src/sidepanel/index.html'), join(out, 'sidepanel.html'));
 await cp(join(here, 'src/sidepanel/style.css'), join(out, 'sidepanel.css'));
+// The panel's typeface (Latin letters; other scripts use the computer's own) and its licence.
+const font = join(here, 'node_modules/@fontsource-variable/atkinson-hyperlegible-next');
+await mkdir(join(out, 'fonts'), { recursive: true });
+await cp(
+  join(font, 'files/atkinson-hyperlegible-next-latin-wght-normal.woff2'),
+  join(out, 'fonts/atkinson-hyperlegible-next.woff2'),
+);
+await cp(join(font, 'LICENSE'), join(out, 'fonts/LICENSE.txt'));
 await cp(join(here, 'src/offscreen/index.html'), join(out, 'offscreen.html'));
 await cp(join(here, 'public'), out, { recursive: true });
 
@@ -97,7 +105,7 @@ await writeFile(
     '|---|---|---|',
     ...rows.map(([n, p]) => `| ${n} | ${p.version} | ${p.license} |`),
     '',
-    'Shipped as files: `c2pa.wasm` (the official C2PA library, from @contentauth/c2pa-wasm) and `ort/` (ONNX Runtime Web, from onnxruntime-web), under the licences above. `trust/C2PA-TRUST-LIST.pem` is the official C2PA trust list.',
+    'Shipped as files: `c2pa.wasm` (the official C2PA library, from @contentauth/c2pa-wasm) and `ort/` (ONNX Runtime Web, from onnxruntime-web), under the licences above. `fonts/` holds the typeface Atkinson Hyperlegible Next (SIL Open Font License 1.1, see `fonts/LICENSE.txt`). `trust/C2PA-TRUST-LIST.pem` is the official C2PA trust list.',
     '',
     'Not part of the extension, downloaded once when the picture check is switched on: the picture model (Community Forensics low-quality fine-tune, MIT) and the photo gate encoder (OpenAI CLIP ViT-B/32 image encoder, MIT).',
     '',
