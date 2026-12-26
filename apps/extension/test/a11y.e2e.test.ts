@@ -7,6 +7,7 @@ import {
   asPostSite,
   browserAvailable,
   launchWithExtension,
+  openAllRows,
   startServer,
   type Loaded,
 } from './browser.js';
@@ -28,7 +29,19 @@ interface Violation {
   nodes: { target: string[]; failureSummary?: string }[];
 }
 
+/** Audits the panel as it is, and again with every folded row open. */
 async function audit(page: Page): Promise<string[]> {
+  const folded = await auditOnce(page);
+  await openAllRows(page);
+  return [...folded, ...(await auditOnce(page))];
+}
+
+async function auditOnce(page: Page): Promise<string[]> {
+  // Buttons glide to their colours in the other scheme: measure the colours they arrive at.
+  await page.evaluate(async () => {
+    await new Promise((next) => requestAnimationFrame(next));
+    await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+  });
   await page.evaluate(axeSource);
   const violations = (await page.evaluate(async () => {
     const axe = (
@@ -174,7 +187,7 @@ describe.skipIf(!browserAvailable())('side panel accessibility', () => {
     );
     // Buttons are big enough to hit (at least 44 pixels high).
     const heights = await panel.evaluate(() =>
-      [...document.querySelectorAll('button')]
+      [...document.querySelectorAll<HTMLElement>('button, summary')]
         .filter((b) => b.offsetParent !== null)
         .map((b) => b.getBoundingClientRect().height),
     );

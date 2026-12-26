@@ -22,6 +22,7 @@ import type { EngineEvent, EngineRequest, PictureScore } from '../src/messages.j
 import {
   browserAvailable,
   launchWithExtension,
+  openAllRows,
   root,
   startServer,
   type Loaded,
@@ -173,6 +174,7 @@ describe.skipIf(!ready)('picture check in Chromium with the shipped models (loca
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 120_000 })
       .toBeGreaterThan(1);
+    await openAllRows(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('Likely made with AI');
     expect(text).toContain('A picture-checking model found features typical of AI images.');
@@ -293,6 +295,7 @@ describe.skipIf(!ready)('picture check in Chromium with the shipped models (loca
       await button.click();
       // The card is replaced by the answer; the button goes away with it.
       await expect.poll(() => button.count(), { timeout: 120_000 }).toBe(0);
+      await openAllRows(opened.panel);
       return opened.panel.locator('.ai').innerText();
     };
     const ai = await watchClip('seedance:072bc6528b84e8ab');

@@ -9,6 +9,8 @@ export const STRINGS = {
     'Checks this page for scam warning signs and AI-made content. Everything stays on your computer.',
   disclaimer:
     'Is It Real? works by algorithms: fixed rules and measurements. It is not 100% accurate. It can miss things and it can be wrong, so treat a result as a hint, not as proof.',
+  disclaimerShort:
+    'This works by algorithms. It is not 100% accurate, so treat a result as a hint, not as proof.',
   checkButton: 'Check this page',
   checkAgain: 'Check again',
   checking: 'Checking the page…',
@@ -16,7 +18,6 @@ export const STRINGS = {
   scamHeading: 'Scam check',
   aiHeading: 'Made with AI?',
   adviceHeading: 'What should I do?',
-  whyHeading: 'Why',
   nothingToCheck: 'There was nothing on this page we could check.',
   cannotCheckPage:
     'This page cannot be checked. Browser pages, the Web Store and some protected pages do not allow it.',
@@ -28,7 +29,6 @@ export const STRINGS = {
   itemVideo: (n: number) => `Video ${n}`,
   itemPageLabel: 'Label shown by this site',
   sameResult: (n: number, title: string) => `${n} pictures: ${title}`,
-  showPictures: 'Show these pictures',
   notChecked: (n: number) =>
     n === 1 ? '1 more picture was not checked.' : `${n} more pictures were not checked.`,
   noteImageUnreadable: 'We could not load this picture, so only labels next to it were checked.',
@@ -62,7 +62,7 @@ export const STRINGS = {
     '"No clear signs" only means we found nothing. It does not prove that something is real or safe.',
   setupHeading: 'Picture check',
   setupAbsent:
-    'Not set up yet. The picture check can spot some AI-made photos that carry no label. It needs one download of about 220 MB. After that it works without the internet, and your pictures still never leave this computer.',
+    'Not set up yet. It can spot some AI-made photos that carry no label. It needs one download of about 220 MB. Your pictures never leave this computer.',
   setupButton: 'Set up the picture check',
   setupDownloading: (doneMb: number, totalMb: number) =>
     `Downloading: ${doneMb} of ${totalMb} MB. You can keep using the browser.`,
@@ -78,14 +78,18 @@ export const STRINGS = {
   badgeScamMedium: 'Is It Real? Be careful: this page has some warning signs. Click to see why.',
   badgeAiLabel: 'Is It Real? This site says something on this page was made with AI. Click to see.',
   quietChecks: 'Quiet checks while I browse',
-  quietChecksAbout:
-    'When this is on, each page is checked for scam warning signs and for the site\'s own "AI" labels as it opens. A mark appears on the Is It Real? button if something is found. Nothing is sent anywhere, and no pictures are fetched.',
+  quietChecksAbout: 'Puts a mark on the toolbar button when a page has warning signs.',
+  quietChecksMore:
+    'Quiet checks look at each page as it opens, for scam warning signs and for the site\'s own "AI" labels. Nothing is sent anywhere, and no pictures are fetched.',
+  aboutHeading: 'About Is It Real?',
+  reportHeading: 'Does a result look wrong?',
   reportButton: 'Save a report for the developer',
   reportAbout:
-    'If a result looks wrong, this saves a file with the address of the page, the addresses of its pictures, short texts found on the page that mention AI, and the numbers behind each result. Nothing is sent: you decide whether to pass the file on.',
+    'This saves a file with the address of the page, the addresses of its pictures, short texts found on the page that mention AI, and the numbers behind each result. Nothing is sent: you decide whether to pass the file on.',
   reportPreparing: (done: number, total: number) =>
     `Preparing the report: picture ${done} of ${total}…`,
   reportSaved: 'The report was saved with your downloads.',
+  reportSavedShort: 'Saved',
   largeText: 'Larger text',
   readAloud: 'Read the result aloud',
   stopReading: 'Stop reading',

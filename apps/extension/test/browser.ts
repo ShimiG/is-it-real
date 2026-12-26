@@ -128,3 +128,12 @@ export async function launchWithExtension(): Promise<Loaded> {
     },
   };
 }
+
+/** Opens every row that is folded away, so a test can read (or audit) all of the panel. */
+export const openAllRows = (panel: Page): Promise<void> =>
+  panel.evaluate(async () => {
+    for (const row of document.querySelectorAll('details')) row.open = true;
+    // The text of a row counts as shown once its opening movement has started and ended.
+    await new Promise((next) => requestAnimationFrame(next));
+    await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+  });

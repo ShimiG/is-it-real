@@ -8,6 +8,7 @@ import {
   asPostSite,
   browserAvailable,
   launchWithExtension,
+  openAllRows,
   startServer,
   type Loaded,
 } from './browser.js';
@@ -82,6 +83,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(2);
+    await openAllRows(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('Picture 1: Likely made with AI');
     expect(text).toContain('The file is named: “ai-generated-image-1.jpg”');
@@ -131,6 +133,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
 
     await panel.getByRole('button', { name: 'Check this page' }).click();
     await expect.poll(() => panel.locator('.page-says').count(), { timeout: 90_000 }).toBe(1);
+    await openAllRows(panel);
     const said = await panel.locator('.page-says').innerText();
     expect(said).toContain('Written on this page');
     expect(said).toContain('“ai generated video 🥰”');
@@ -141,6 +144,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     expect(said).not.toContain('Is this');
     expect(said).not.toContain('Meta AI');
     expect(said).toContain('We cannot tell who wrote them');
+    await openAllRows(panel);
     const text = await panel.locator('.ai').innerText();
     // The words change no result: nothing here is called AI-made because of them.
     expect(text).not.toContain('Likely made with AI');
@@ -154,6 +158,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     ).toBe(0);
     await panel.getByRole('button', { name: 'Check this page' }).click();
     await expect.poll(() => panel.locator('.scam').count(), { timeout: 90_000 }).toBe(1);
+    await panel.getByText('Does a result look wrong?').click();
     const download = panel.waitForEvent('download');
     await panel.getByRole('button', { name: 'Save a report for the developer' }).click();
     const file = await download;
@@ -217,6 +222,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(0);
+    await openAllRows(panel);
     const text = await panel.locator('.ai').innerText();
     // Three real pictures: the picture shown as a 16-pixel icon, the broken one and the vector
     // drawing (SVG) are not content.
@@ -233,6 +239,57 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     expect(text).toContain('the signature is broken or changed');
     expect(text).not.toContain('could not be checked in this browser');
     expect(text).toContain('does not prove that something is real or safe');
+  }, 240_000);
+
+  it('opens what was found, folds "nothing found" to one line, and shows the check at work', async () => {
+    const { panel } = await loaded.openPanelFor(`${base}/scam-page.html`);
+    // Every state the panel goes through, noted as it happens.
+    await panel.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { seen: string[] }).seen = seen;
+      const lens = document.getElementById('scene')!;
+      new MutationObserver(() => {
+        const state = document.body.dataset['state']!;
+        seen.push(`${state}:${getComputedStyle(lens).animationName}`);
+      }).observe(document.body, { attributeFilter: ['data-state'] });
+    });
+    await panel.getByRole('button', { name: 'Check this page' }).click();
+    await expect.poll(() => panel.locator('.scam').count(), { timeout: 90_000 }).toBe(1);
+    expect(await panel.evaluate(() => (window as unknown as { seen: string[] }).seen[0])).toBe(
+      'checking:read-across',
+    );
+    expect(await panel.locator('body').getAttribute('data-state')).toBe('done');
+    const open = (selector: string) =>
+      panel
+        .locator(selector)
+        .evaluateAll((rows) => rows.map((row) => (row as HTMLDetailsElement).open));
+    expect(await open('.ai .outcome-verified_ai')).toEqual([true]);
+    expect(await open('.ai .outcome-no_clear_signs')).toEqual([false, false]);
+    // A folded row opens with a click and gives its reasons.
+    const quiet = panel.locator('.ai .outcome-no_clear_signs').first();
+    await quiet.locator('summary').click();
+    await expect.poll(() => quiet.innerText()).toContain('the signature is broken or changed');
+  }, 240_000);
+
+  it('checks without any movement when the person has asked for less motion', async () => {
+    const { panel } = await loaded.openPanelFor(`${base}/scam-page.html`);
+    await panel.emulateMedia({ reducedMotion: 'reduce' });
+    await panel.evaluate(() => {
+      const w = window as unknown as { moved: number };
+      w.moved = 0;
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (...args) => {
+        w.moved++;
+        return start(...args);
+      };
+      for (const type of ['animationstart', 'transitionstart'])
+        document.addEventListener(type, () => w.moved++, true);
+    });
+    await panel.getByRole('button', { name: 'Check this page' }).click();
+    await expect.poll(() => panel.locator('.scam').count(), { timeout: 90_000 }).toBe(1);
+    await panel.locator('.ai summary').first().click();
+    await panel.waitForTimeout(400);
+    expect(await panel.evaluate(() => (window as unknown as { moved: number }).moved)).toBe(0);
   }, 240_000);
 
   it('says nothing alarming about a calm page, and never says "safe" or "real" on its own', async () => {
@@ -253,6 +310,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(1);
+    await openAllRows(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('Video 1: Made with AI');
     expect(text).toContain('Its digital signature (Content Credentials) says an AI tool made it.');
@@ -307,6 +365,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(0);
+    await openAllRows(panel);
     expect(await panel.locator('.ai').innerText()).toContain('streamed in small pieces');
   }, 240_000);
 
@@ -402,6 +461,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
       { url: `${base}/c2pa/ai-declared.jpg`, pageUrl: `${base}/scam-page.html`, at: Date.now() },
     );
     await expect.poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 }).toBe(1);
+    await openAllRows(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('The picture you chose');
     expect(text).toContain('This picture: Made with AI');
