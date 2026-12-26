@@ -13,6 +13,7 @@
   "dependencies": {
     "@contentauth/c2pa-utilities": "0.5.0",
     "@contentauth/c2pa-wasm": "0.14.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
     "@isitreal/core": "workspace:*",
     "onnxruntime-web": "1.31.1"
   },

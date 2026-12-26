@@ -24,14 +24,14 @@ In Chrome, open `chrome://extensions`, switch on **Developer mode**, press **Loa
 
 1. Open a page and press the **Is It Real?** button in the toolbar. A panel opens at the side.
 2. Press **Check this page**.
-3. Read the result: the scam check first, then what was found about AI. Each finding says why, in plain words.
+3. Read the result: the scam check first, then what was found about AI. Each finding says why, in plain words. Results where nothing was found are one line each; press a line to open it.
 
 Other buttons in the panel:
 
 - **Set up the picture check:** a one-time download of about 220 MB (two model files). After that, photos without any label can be checked too, and still nothing leaves your computer.
 - **Check this video while it plays:** shown under a video that is streamed (YouTube and similar). Press play on the video, then the button; it looks at a few frames.
 - **Read the result aloud**, **Larger text**.
-- **Save a report for the developer:** if a result looks wrong, this saves a file with the page's address, the addresses of its pictures, short texts found on the page that mention AI, and the numbers behind each result. Addresses of pictures are saved without what follows the "?" (often a time-limited key to the file). Nothing is sent; you decide whether to pass the file on.
+- **Save a report for the developer** (under **Does a result look wrong?**): this saves a file with the page's address, the addresses of its pictures, short texts found on the page that mention AI, and the numbers behind each result. Addresses of pictures are saved without what follows the "?" (often a time-limited key to the file). Nothing is sent; you decide whether to pass the file on.
 - **Quiet checks while I browse:** as each page opens, it is checked for scam warning signs and for the site's own "AI" labels. If something is found, a mark appears on the toolbar button. It never interrupts.
 
 ## What it checks

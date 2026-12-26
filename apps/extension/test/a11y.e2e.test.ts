@@ -7,6 +7,7 @@ import {
   asPostSite,
   browserAvailable,
   launchWithExtension,
+  openAll,
   startServer,
   type Loaded,
 } from './browser.js';
@@ -29,6 +30,8 @@ interface Violation {
 }
 
 async function audit(page: Page): Promise<string[]> {
+  // Everything is audited, also what starts closed.
+  await openAll(page);
   await page.evaluate(axeSource);
   const violations = (await page.evaluate(async () => {
     const axe = (
@@ -152,6 +155,14 @@ describe.skipIf(!browserAvailable())('side panel accessibility', () => {
     await expect.poll(() => panel.locator('.scam').count(), { timeout: 90_000 }).toBe(1);
     // After the check, reading continues at the result, not back at the top.
     expect(await panel.evaluate(() => document.activeElement?.id)).toBe('results');
+    // The headline is in view once the part above it has folded away, also in a short panel.
+    await panel.setViewportSize({ width: 380, height: 600 });
+    await panel.getByRole('button', { name: 'Check again' }).click();
+    await expect.poll(() => panel.locator('.scam').count(), { timeout: 90_000 }).toBe(1);
+    await openAll(panel);
+    const headline = (await panel.locator('.headline').boundingBox())!;
+    expect(headline.y).toBeGreaterThanOrEqual(0);
+    expect(headline.y + headline.height).toBeLessThanOrEqual(600);
     // Every control can be reached with Tab, and each has a name.
     const names: string[] = [];
     for (let i = 0; i < 12; i++) {
@@ -179,5 +190,30 @@ describe.skipIf(!browserAvailable())('side panel accessibility', () => {
         .map((b) => b.getBoundingClientRect().height),
     );
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  }, 240_000);
+
+  it('shows findings opened and quiet results closed, and stays still when asked to', async () => {
+    const panel = await checked(`${base}/scam-page.html`);
+    const open = await panel.evaluate(() =>
+      [...document.querySelectorAll<HTMLDetailsElement>('.card > details')].map(
+        (d) => `${d.querySelector('.card-title')!.textContent}: ${d.open ? 'open' : 'closed'}`,
+      ),
+    );
+    expect(open).toContain('Picture 2: Made with AI: open');
+    // Nothing clear was found, but its signature is broken: that is worth seeing.
+    expect(open).toContain('Picture 1: No clear signs: open');
+    expect(open).toContain('Picture 3: No clear signs: closed');
+    // A closed line opens with the keyboard.
+    const line = panel.locator('.card > details', { hasText: 'Picture 3' });
+    await line.locator('summary').focus();
+    await panel.keyboard.press('Enter');
+    expect(await line.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true);
+    // With "reduce motion" on, nothing moves, also while a check runs.
+    await panel.emulateMedia({ reducedMotion: 'reduce' });
+    const moving = await panel.evaluate(() => {
+      document.body.dataset['state'] = 'working';
+      return document.getAnimations().length;
+    });
+    expect(moving).toBe(0);
   }, 240_000);
 });

@@ -35,13 +35,12 @@ import {
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const checkButton = byId<HTMLButtonElement>('check');
 const status = byId<HTMLParagraphElement>('status');
-const progress = byId<HTMLProgressElement>('progress');
 const results = byId<HTMLDivElement>('results');
 const readAloud = byId<HTMLButtonElement>('read-aloud');
 const largeText = byId<HTMLButtonElement>('large-text');
 const quietChecks = byId<HTMLButtonElement>('quiet-checks');
 const reportButton = byId<HTMLButtonElement>('report');
-const reportAbout = byId<HTMLParagraphElement>('report-about');
+const reportBox = byId<HTMLDetailsElement>('report-box');
 const setupText = byId<HTMLParagraphElement>('setup-text');
 const setupProgress = byId<HTMLProgressElement>('setup-progress');
 const setupButton = byId<HTMLButtonElement>('setup-button');
@@ -51,6 +50,40 @@ let lastTabId: number | null = null;
 let lastModels: ModelsState | null = null;
 
 class UserMessage extends Error {}
+
+/** What the panel is doing. The styles show or fold parts of it, and move the reading glass. */
+function setState(state: 'idle' | 'working' | 'done'): void {
+  document.body.dataset['state'] = state;
+  if (state === 'working') setDone(0);
+}
+
+/** How far down the page the reading glass is: the share of items that are finished. */
+function setDone(share: number): void {
+  document.body.style.setProperty('--done', String(share));
+}
+
+/** Buttons that belong to a result: shown with it, gone (and closed) without it. */
+function showResultTools(on: boolean): void {
+  readAloud.hidden = !on;
+  reportBox.hidden = !on;
+  if (!on) reportBox.open = false;
+}
+
+/**
+ * Moves the reading position to the result, for keyboard and screen-reader users, and shows the
+ * panel from the top. The browser's own scrolling on focus would aim at where the result was
+ * before the part above it folded away, and leave the headline out of view.
+ */
+function showFromTop(): void {
+  results.focus({ preventScroll: true });
+  scrollTo({ top: 0 });
+}
+
+/** Marks a button as busy with the work it started. */
+function setBusy(button: HTMLButtonElement, on: boolean): void {
+  button.disabled = on;
+  button.setAttribute('aria-busy', String(on));
+}
 
 /** The tab to check: the one in front, or (for tests and "open in a tab") the one named in the address. */
 async function targetTab(): Promise<chrome.tabs.Tab> {
@@ -155,9 +188,7 @@ async function runEngine(page: PageData): Promise<PanelResult> {
   let failure: string | null = null;
   const engine = await connectEngine((event, close) => {
     if (event.type === 'progress') {
-      progress.max = event.total;
-      progress.value = event.done;
-      progress.hidden = false;
+      setDone(event.total === 0 ? 0 : event.done / event.total);
       status.textContent = STRINGS.progress(event.done, event.total);
     } else if (event.type === 'result') {
       result = event.result;
@@ -218,7 +249,7 @@ async function scorePicture(url: string): Promise<PictureScore | null> {
 /** Saves a file with the numbers behind the last result, for explaining a surprising answer. */
 async function saveDebugReport(): Promise<void> {
   if (lastResult === null) return;
-  reportButton.disabled = true;
+  setBusy(reportButton, true);
   try {
     const report = await buildReport(lastResult, lastModels, scorePicture, (done, total) => {
       status.textContent = STRINGS.reportPreparing(done, total);
@@ -229,7 +260,7 @@ async function saveDebugReport(): Promise<void> {
     console.error(err);
     status.textContent = STRINGS.failed;
   } finally {
-    reportButton.disabled = false;
+    setBusy(reportButton, false);
   }
 }
 
@@ -237,12 +268,11 @@ async function saveDebugReport(): Promise<void> {
 async function checkChosenPicture(picture: PendingPicture): Promise<void> {
   checkButton.disabled = true;
   speechSynthesis.cancel();
-  readAloud.hidden = true;
-  reportButton.hidden = true;
-  reportAbout.hidden = true;
+  showResultTools(false);
   lastResult = null;
   results.replaceChildren();
   status.textContent = STRINGS.checkingPicture;
+  setState('working');
   try {
     let answer: Extract<EngineEvent, { type: 'picture-result' }> | null = null;
     const engine = await connectEngine((event, close) => {
@@ -256,11 +286,13 @@ async function checkChosenPicture(picture: PendingPicture): Promise<void> {
     if (answer === null) throw new Error('no answer for the picture');
     const { item, checks } = answer as Extract<EngineEvent, { type: 'picture-result' }>;
     results.replaceChildren(renderPicture(item, checks));
+    setState('done');
     status.textContent = '';
-    results.focus();
+    showFromTop();
   } catch (err) {
     console.error(err);
     status.textContent = STRINGS.failed;
+    setState('idle');
   } finally {
     checkButton.disabled = false;
     checkButton.textContent = STRINGS.checkButton;
@@ -288,7 +320,7 @@ async function watch(target: WatchTarget): Promise<void> {
   const where = target.item.watch;
   if (where === undefined || lastTabId === null || lastResult === null) return;
   const wanted = VIDEO_FRAMES_MODEL.frames;
-  target.button.disabled = true;
+  setBusy(target.button, true);
   target.status.textContent = STRINGS.watchStarting;
   const frames: PackedFrame[] = [];
   let problem: CaptureProblem | undefined;
@@ -328,7 +360,7 @@ async function watch(target: WatchTarget): Promise<void> {
     if (item === null) throw new Error('no answer for the video');
     const at = lastResult.items.indexOf(target.item);
     if (at >= 0) lastResult.items[at] = item;
-    const card = renderItem(target.name, item);
+    const card = renderItem(target.name, item, {}, true);
     target.card.replaceWith(card);
     card.tabIndex = -1;
     card.focus();
@@ -336,7 +368,7 @@ async function watch(target: WatchTarget): Promise<void> {
     console.error(err);
     target.status.textContent = STRINGS.failed;
   } finally {
-    target.button.disabled = false;
+    setBusy(target.button, false);
   }
 }
 
@@ -350,11 +382,10 @@ function forgetResult(): void {
   lastResult = null;
   lastTabId = null;
   results.replaceChildren();
-  readAloud.hidden = true;
-  reportButton.hidden = true;
-  reportAbout.hidden = true;
+  showResultTools(false);
   checkButton.textContent = STRINGS.checkButton;
   status.textContent = STRINGS.movedOn;
+  setState('idle');
 }
 
 chrome.tabs.onUpdated.addListener((tabId, change) => {
@@ -396,48 +427,50 @@ async function models(install: boolean): Promise<void> {
 async function check(): Promise<void> {
   checkButton.disabled = true;
   speechSynthesis.cancel();
-  readAloud.hidden = true;
-  reportButton.hidden = true;
-  reportAbout.hidden = true;
+  showResultTools(false);
   results.replaceChildren();
   status.textContent = STRINGS.checking;
+  setState('working');
   try {
     const tab = await targetTab();
     lastTabId = tab.id!;
     const page = await extract(lastTabId);
     lastResult = await runEngine(page);
     results.replaceChildren(renderResult(lastResult, { onWatch: (t) => void watch(t) }));
+    setState('done');
     status.textContent = '';
-    readAloud.hidden = false;
-    reportButton.hidden = false;
-    reportAbout.hidden = false;
-    // Move reading position to the result for keyboard and screen-reader users.
-    results.focus();
+    showResultTools(true);
+    showFromTop();
   } catch (err) {
     lastResult = null;
+    setState('idle');
     status.textContent = err instanceof UserMessage ? err.message : STRINGS.failed;
     if (!(err instanceof UserMessage)) console.error(err);
   } finally {
-    progress.hidden = true;
     checkButton.disabled = false;
     checkButton.textContent = lastResult === null ? STRINGS.checkButton : STRINGS.checkAgain;
   }
 }
 
+function showReading(on: boolean): void {
+  readAloud.toggleAttribute('data-reading', on);
+  readAloud.textContent = on ? STRINGS.stopReading : STRINGS.readAloud;
+}
+
 function toggleReading(): void {
   if (speechSynthesis.speaking) {
     speechSynthesis.cancel();
-    readAloud.textContent = STRINGS.readAloud;
+    showReading(false);
     return;
   }
   if (lastResult === null) return;
   const speech = new SpeechSynthesisUtterance(resultToSpeech(lastResult));
   speech.lang = 'en';
   speech.rate = 0.9;
-  speech.onend = () => {
-    readAloud.textContent = STRINGS.readAloud;
-  };
-  readAloud.textContent = STRINGS.stopReading;
+  speech.onend = () => showReading(false);
+  // Also when reading is cut short, for example by a new check.
+  speech.onerror = () => showReading(false);
+  showReading(true);
   speechSynthesis.speak(speech);
 }
 
@@ -449,7 +482,9 @@ async function setLargeText(on: boolean, save: boolean): Promise<void> {
 
 byId('app-name').textContent = STRINGS.appName;
 byId('tagline').textContent = STRINGS.tagline;
-byId('disclaimer').textContent = STRINGS.disclaimer;
+byId('disclaimer').textContent = STRINGS.disclaimerShort;
+byId('about-title').textContent = STRINGS.aboutHeading;
+byId('about-text').textContent = STRINGS.disclaimer;
 byId('version').textContent = STRINGS.version(chrome.runtime.getManifest().version, ENGINE_VERSION);
 checkButton.textContent = STRINGS.checkButton;
 readAloud.textContent = STRINGS.readAloud;
@@ -468,7 +503,8 @@ largeText.addEventListener(
   () => void setLargeText(largeText.getAttribute('aria-pressed') !== 'true', true),
 );
 reportButton.textContent = STRINGS.reportButton;
-reportAbout.textContent = STRINGS.reportAbout;
+byId('report-title').textContent = STRINGS.reportHeading;
+byId('report-about').textContent = STRINGS.reportAbout;
 reportButton.addEventListener('click', () => void saveDebugReport());
 quietChecks.textContent = STRINGS.quietChecks;
 byId('quiet-about').textContent = STRINGS.quietChecksAbout;

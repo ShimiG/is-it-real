@@ -1,4 +1,4 @@
-import type { Outcome, ScamRisk } from '@isitreal/core';
+import type { Outcome } from '@isitreal/core';
 import type { PanelItem, PanelResult } from '../messages.js';
 import { STRINGS } from '../strings.js';
 
@@ -9,14 +9,12 @@ import { STRINGS } from '../strings.js';
  */
 const MAX_REASONS = 3;
 
-/** Symbols carry the meaning together with the words, for people who do not see the colours. */
-const SCAM_SYMBOL: Record<ScamRisk, string> = { high: '⚠', medium: '⚠', low: '•', none: '•' };
-const OUTCOME_SYMBOL: Record<Outcome, string> = {
-  verified_ai: 'AI',
-  likely_ai: 'AI?',
-  no_clear_signs: '•',
-  not_assessed: '–',
-};
+/** A warning sign goes with the words of a scam warning, for people who do not see the colours. */
+const WARNING_SIGN = [
+  'M12 4 2.8 19.5a1 1 0 0 0 .9 1.5h16.6a1 1 0 0 0 .9-1.5z',
+  'M12 10v5',
+  'M12 18v.01',
+];
 const ORDER: Outcome[] = ['verified_ai', 'likely_ai', 'no_clear_signs', 'not_assessed'];
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -34,6 +32,21 @@ function list(texts: readonly string[], className: string): HTMLUListElement {
   const ul = el('ul', className);
   for (const t of texts) ul.append(el('li', undefined, t));
   return ul;
+}
+
+function warningSign(): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of WARNING_SIGN) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    // Every line counts as length 1, so the styles can draw them all the same way.
+    path.setAttribute('pathLength', '1');
+    svg.append(path);
+  }
+  return svg;
 }
 
 /** A card's display name ("Picture 2") and the item behind it. */
@@ -83,15 +96,37 @@ function thumb(named: Named): HTMLImageElement | null {
   return img;
 }
 
-function card(outcome: Outcome, title: string, body: string): HTMLElement {
+/** A line with the result in words that opens to say why. */
+function card(
+  outcome: Outcome,
+  title: string,
+  open: boolean,
+  picture: HTMLImageElement | null = null,
+): { section: HTMLElement; body: HTMLElement } {
   const section = el('section', `card outcome-${outcome}`);
-  const head = el('h3', 'card-title');
-  const badge = el('span', 'badge', OUTCOME_SYMBOL[outcome]);
-  badge.setAttribute('aria-hidden', 'true');
-  head.append(badge, el('span', undefined, title));
-  section.append(head, el('p', 'card-body', body));
-  return section;
+  const details = el('details');
+  details.open = open;
+  const summary = el('summary');
+  if (picture !== null) summary.append(picture);
+  summary.append(el('h3', 'card-title', title));
+  const body = el('div', 'fold-body');
+  details.append(summary, body);
+  section.append(details);
+  return { section, body };
 }
+
+/** The reasons, under a heading that only screen readers need: the list speaks for itself. */
+function why(body: HTMLElement, lines: readonly string[]): void {
+  if (lines.length > 0)
+    body.append(el('h4', 'sr-only', STRINGS.whyHeading), list(lines, 'reasons'));
+}
+
+/** Open from the start: findings, a broken signature, and videos that offer to be watched. */
+const startsOpen = (item: PanelItem, canWatch: boolean): boolean =>
+  item.outcome === 'verified_ai' ||
+  item.outcome === 'likely_ai' ||
+  item.reasons.some((r) => r.code === 'c2pa_invalid_signature') ||
+  canWatch;
 
 /** What the panel can do with a card beyond showing it. */
 export interface CardActions {
@@ -108,19 +143,28 @@ export interface WatchTarget {
   status: HTMLElement;
 }
 
-/** One item's card. `name` is its display name ("Picture 2", "Video 1"). */
-export function renderItem(name: string, item: PanelItem, actions: CardActions = {}): HTMLElement {
-  return itemCard({ name, item, index: 0 }, actions);
+/** One item's card. `name` is its display name ("Picture 2", "Video 1"); `open` shows it opened. */
+export function renderItem(
+  name: string,
+  item: PanelItem,
+  actions: CardActions = {},
+  open = false,
+): HTMLElement {
+  return itemCard({ name, item, index: 0 }, actions, open);
 }
 
-function itemCard(named: Named, actions: CardActions = {}): HTMLElement {
+function itemCard(named: Named, actions: CardActions = {}, open = false): HTMLElement {
   const { item } = named;
-  const section = card(item.outcome, `${named.name}: ${item.title}`, item.explanation);
-  const picture = thumb(named);
-  if (picture !== null) section.append(picture);
-  const why = [...item.reasons.map((r) => r.text).slice(0, MAX_REASONS), ...evidenceLines(item)];
-  if (why.length > 0) section.append(el('h4', 'why', STRINGS.whyHeading), list(why, 'reasons'));
-  if (item.note !== undefined) section.append(el('p', 'note', item.note));
+  const canWatch = item.watch !== undefined && actions.onWatch !== undefined;
+  const { section, body } = card(
+    item.outcome,
+    `${named.name}: ${item.title}`,
+    open || startsOpen(item, canWatch),
+    thumb(named),
+  );
+  body.append(el('p', 'card-body', item.explanation));
+  why(body, [...item.reasons.map((r) => r.text).slice(0, MAX_REASONS), ...evidenceLines(item)]);
+  if (item.note !== undefined) body.append(el('p', 'note', item.note));
   if (item.watch !== undefined && actions.onWatch !== undefined) {
     const button = el('button', 'watch', STRINGS.watchButton);
     button.type = 'button';
@@ -131,26 +175,26 @@ function itemCard(named: Named, actions: CardActions = {}): HTMLElement {
     button.addEventListener('click', () =>
       onWatch({ item, name: named.name, card: section, button, status }),
     );
-    section.append(button, status);
+    body.append(button, status);
   }
   return section;
 }
 
 function groupCard(group: Named[]): HTMLElement {
   const first = group[0]!.item;
-  const section = card(
+  const { section, body } = card(
     first.outcome,
     STRINGS.sameResult(group.length, first.title),
-    first.explanation,
+    startsOpen(first, false),
   );
-  const why = first.reasons.map((r) => r.text).slice(0, MAX_REASONS);
-  if (why.length > 0) section.append(el('h4', 'why', STRINGS.whyHeading), list(why, 'reasons'));
-  if (first.note !== undefined) section.append(el('p', 'note', first.note));
+  body.append(el('p', 'card-body', first.explanation));
+  why(body, first.reasons.map((r) => r.text).slice(0, MAX_REASONS));
+  if (first.note !== undefined) body.append(el('p', 'note', first.note));
   const pictures = group.map(thumb).filter((t): t is HTMLImageElement => t !== null);
   if (pictures.length > 0) {
-    const details = el('details', 'thumbs');
-    details.append(el('summary', undefined, STRINGS.showPictures), ...pictures);
-    section.append(details);
+    const row = el('div', 'thumbs');
+    row.append(...pictures);
+    body.append(row);
   }
   return section;
 }
@@ -184,15 +228,14 @@ function cards(items: readonly PanelItem[], actions: CardActions): HTMLElement[]
 export function renderResult(result: PanelResult, actions: CardActions = {}): HTMLElement {
   const root = el('div', 'result');
 
-  const scam = el('section', `card scam scam-${result.scam.risk}`);
+  const scam = el('section', `scam scam-${result.scam.risk}`);
   scam.append(el('h2', 'section-title', STRINGS.scamHeading));
   const headline = el('p', 'headline');
-  const symbol = el('span', 'badge', SCAM_SYMBOL[result.scam.risk]);
-  symbol.setAttribute('aria-hidden', 'true');
-  headline.append(symbol, el('span', undefined, result.scam.headline));
+  if (result.scam.risk === 'high' || result.scam.risk === 'medium') headline.append(warningSign());
+  headline.append(el('span', undefined, result.scam.headline));
   scam.append(headline);
   if (result.scam.reasons.length > 0) {
-    scam.append(el('h3', 'why', STRINGS.whyHeading));
+    scam.append(el('h3', 'sr-only', STRINGS.whyHeading));
     const ul = el('ul', 'reasons');
     for (const r of result.scam.reasons.slice(0, MAX_REASONS)) {
       const li = el('li', undefined, r.text);
@@ -246,7 +289,7 @@ export function renderPicture(item: PanelItem, checks: PanelResult['checks']): H
   const section = el('section', 'ai');
   section.append(
     el('h2', 'section-title', STRINGS.pictureHeading),
-    renderItem(STRINGS.itemPicture, item),
+    renderItem(STRINGS.itemPicture, item, {}, true),
   );
   if (!checks.contentCredentials) section.append(el('p', 'note', STRINGS.noCredentialsCheck));
   if (!checks.pictureModel) section.append(el('p', 'note', STRINGS.noPictureModel));

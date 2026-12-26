@@ -80,6 +80,19 @@ export async function startServer(
   return { server, base: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
 }
 
+/**
+ * Opens every closed line of the panel and waits until movement has ended, so that a test can
+ * read what a person would find there.
+ */
+export async function openAll(panel: Page): Promise<void> {
+  await panel.evaluate(async () => {
+    for (const details of document.querySelectorAll('details')) details.open = true;
+    // Two frames, so that the opening movements exist before they are waited for.
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  });
+}
+
 export interface Loaded {
   context: BrowserContext;
   worker: Worker;

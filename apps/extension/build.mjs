@@ -54,6 +54,18 @@ await cp(join(here, 'src/sidepanel/style.css'), join(out, 'sidepanel.css'));
 await cp(join(here, 'src/offscreen/index.html'), join(out, 'offscreen.html'));
 await cp(join(here, 'public'), out, { recursive: true });
 
+// The panel's typeface, shipped as a file so that nothing is fetched.
+const typeface = '@fontsource-variable/atkinson-hyperlegible-next';
+const typefaceInfo = JSON.parse(
+  await readFile(join(here, 'node_modules', typeface, 'package.json'), 'utf8'),
+);
+await mkdir(join(out, 'fonts'), { recursive: true });
+await cp(
+  join(here, 'node_modules', typeface, 'files/atkinson-hyperlegible-next-latin-wght-normal.woff2'),
+  join(out, 'fonts/atkinson-hyperlegible-next.woff2'),
+);
+await cp(join(here, 'node_modules', typeface, 'LICENSE'), join(out, 'fonts/LICENSE.txt'));
+
 // Content Credentials: the official library's WebAssembly file and the official trust list
 // (the same file the plugin ships; see packages/c2pa-node/trust/README.md).
 const require = createRequire(import.meta.url);
@@ -69,7 +81,9 @@ await cp(
   join(out, 'trust', 'C2PA-TRUST-LIST.pem'),
 );
 // Third-party notices: every package that ended up in the bundles or is shipped as a file.
-const packages = new Map();
+const packages = new Map([
+  [typeface, { version: typefaceInfo.version, license: typefaceInfo.license }],
+]);
 const inputs = [...Object.keys(pages.metafile.inputs), ...Object.keys(content.metafile.inputs)];
 for (const input of inputs) {
   const m = input.match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)\//);
@@ -97,7 +111,7 @@ await writeFile(
     '|---|---|---|',
     ...rows.map(([n, p]) => `| ${n} | ${p.version} | ${p.license} |`),
     '',
-    'Shipped as files: `c2pa.wasm` (the official C2PA library, from @contentauth/c2pa-wasm) and `ort/` (ONNX Runtime Web, from onnxruntime-web), under the licences above. `trust/C2PA-TRUST-LIST.pem` is the official C2PA trust list.',
+    'Shipped as files: `fonts/` (Atkinson Hyperlegible Next, from the Braille Institute, SIL Open Font License, text in `fonts/LICENSE.txt`), `c2pa.wasm` (the official C2PA library, from @contentauth/c2pa-wasm) and `ort/` (ONNX Runtime Web, from onnxruntime-web), under the licences above. `trust/C2PA-TRUST-LIST.pem` is the official C2PA trust list.',
     '',
     'Not part of the extension, downloaded once when the picture check is switched on: the picture model (Community Forensics low-quality fine-tune, MIT) and the photo gate encoder (OpenAI CLIP ViT-B/32 image encoder, MIT).',
     '',

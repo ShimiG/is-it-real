@@ -55,3 +55,12 @@ Then in Chrome: `chrome://extensions`, switch on Developer mode, "Load unpacked"
 - **Owner's decisions (2026-11-16):** no opt-in higher bar for non-photo pictures; they stay "Not checked". A disclaimer is shown everywhere (panel, read-aloud, plugin answers, READMEs): algorithm-based, not 100% accurate. Extension 0.1.7 / plugin 0.5.6.
 - **Sixth report (2026-11-16):** five Instagram reports read together (44 pictures, 6 watched videos). Lesson: most openly AI-made content there has a rendered look, which the photo gate keeps out (18 pictures not judged, 11 of them scoring above the photo cut-off), and half of the watched videos could not be judged. Extension 0.1.6: pictures on screen first; stills of a video named as such; a post's own words about AI shown under "Written on this page", without a verdict (ADR-0014 amendment); report addresses without keys.
 - **Fifth report (2026-11-16):** the watch button picked a loaded-but-paused clip on a reel page; fixed (0.1.5). The site's label is now reported on the video on a video's own page. A real thumbnail was wrongly marked: within the 1-in-100 rate (video stills measured, cut-off unchanged); the reason now states that rate. Instagram's label inside the "about" panel is not on the page and is not seen.
+
+## Side panel redesign (2026-12-26)
+
+The owner asked for a calmer, less cluttered panel with less colour contrast, and movement while it works and when buttons are pressed.
+
+- **Contrast:** body text stays at 7:1 or better; quiet text went from about 10:1 to at least 4.5:1 (WCAG AA). This is the owner's change to "high contrast" in PLAN.md P6; text size (18 px, 22 px in large-text mode), button size and focus ring are as before. Colour is kept for findings.
+- **Clutter:** boxes became lines that open. Findings, a broken signature and videos that offer to be watched start open; quiet results start closed, with the result in words on the line. The full disclaimer is under "About this tool"; a short one is always in view.
+- **Movement:** a reading glass goes over a drawn page, and moves down as items are finished (real progress, no added delay). Everything stands still with the system's "reduce motion" setting.
+- **Typeface:** Atkinson Hyperlegible Next (Braille Institute, for low vision), shipped with the extension, so nothing is fetched.

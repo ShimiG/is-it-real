@@ -8,6 +8,7 @@ import {
   asPostSite,
   browserAvailable,
   launchWithExtension,
+  openAll,
   startServer,
   type Loaded,
 } from './browser.js';
@@ -82,6 +83,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(2);
+    await openAll(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('Picture 1: Likely made with AI');
     expect(text).toContain('The file is named: “ai-generated-image-1.jpg”');
@@ -141,6 +143,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     expect(said).not.toContain('Is this');
     expect(said).not.toContain('Meta AI');
     expect(said).toContain('We cannot tell who wrote them');
+    await openAll(panel);
     const text = await panel.locator('.ai').innerText();
     // The words change no result: nothing here is called AI-made because of them.
     expect(text).not.toContain('Likely made with AI');
@@ -154,6 +157,8 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     ).toBe(0);
     await panel.getByRole('button', { name: 'Check this page' }).click();
     await expect.poll(() => panel.locator('.scam').count(), { timeout: 90_000 }).toBe(1);
+    // The button is behind a closed line that says what the file holds.
+    await panel.getByText('Does a result look wrong?').click();
     const download = panel.waitForEvent('download');
     await panel.getByRole('button', { name: 'Save a report for the developer' }).click();
     const file = await download;
@@ -174,7 +179,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
       }[];
     };
     // The panel always says what kind of tool this is.
-    expect(await panel.locator('#disclaimer').innerText()).toContain('It is not 100% accurate');
+    expect(await panel.locator('#disclaimer').innerText()).toContain('not 100% accurate');
     expect(report.page).toBe(`${base}/scam-page.html`);
     // Picture addresses are saved without what follows the "?" (often a key to the file).
     for (const item of report.items) expect(item.source).not.toMatch(/[?#]/);
@@ -217,6 +222,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(0);
+    await openAll(panel);
     const text = await panel.locator('.ai').innerText();
     // Three real pictures: the picture shown as a 16-pixel icon, the broken one and the vector
     // drawing (SVG) are not content.
@@ -253,6 +259,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(1);
+    await openAll(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('Video 1: Made with AI');
     expect(text).toContain('Its digital signature (Content Credentials) says an AI tool made it.');
@@ -307,6 +314,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
     await expect
       .poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 })
       .toBeGreaterThan(0);
+    await openAll(panel);
     expect(await panel.locator('.ai').innerText()).toContain('streamed in small pieces');
   }, 240_000);
 
@@ -402,6 +410,7 @@ describe.skipIf(!browserAvailable())('extension in Chromium', () => {
       { url: `${base}/c2pa/ai-declared.jpg`, pageUrl: `${base}/scam-page.html`, at: Date.now() },
     );
     await expect.poll(() => panel.locator('.ai .card').count(), { timeout: 90_000 }).toBe(1);
+    await openAll(panel);
     const text = await panel.locator('.ai').innerText();
     expect(text).toContain('The picture you chose');
     expect(text).toContain('This picture: Made with AI');
